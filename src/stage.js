@@ -15,6 +15,7 @@ const { Group, Matrix4, Quaternion, Vector3 } = THREE;
 const RAD = Math.PI / 180;
 const Z = new Vector3(0, 0, 1), Y = new Vector3(0, 1, 0), XAXIS = new Vector3(1, 0, 0);
 const REACH = 1.72; // from a hand's origin to its fingertips
+const ROUGH = 0.36; // size of a scenery's first, quick picture
 const HEEL = 0.33; // from the round end of the palm to the origin
 
 // Fingers: [spread, curl at joint 1, 2, 3] in degrees. Thumb: the direction of each of its three parts.
@@ -336,27 +337,49 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
   /** Size of the scenery picture. */
   const sizeOf = () => { const w = innerWidth, h = innerHeight, k = quality.scenery(w, h); return [w / h, Math.max(Math.round(w * k), 4), Math.max(Math.round(h * k), 4)]; };
   let wanted = 0;
-  /** Prepare a background out of sight, then swap it in. Only one is kept in memory. */
+  const kept = new Map(), KEEP = 3; // scenes in memory, the latest last, so going back to one is instant
+  /** Make a scene, or find it again, and give its shaders to the graphics chip. Shows nothing yet. */
+  function prepare(name) {
+    let s = kept.get(name);
+    kept.delete(name);
+    if (!s) {
+      s = SCENES[name][0](crowdShapes);
+      s.layout(sizeOf()[0]);
+      // On a bench of its own: the lights of the scene on show would change what gets compiled.
+      const bench = new THREE.Scene();
+      bench.environment = world.environment;
+      renderer.setRenderTarget(painted);
+      s.compiled = Promise.all([renderer.compileAsync(s.group, worldCam, bench), s.painting && renderer.compileAsync(s.painting.once, worldCam)]);
+      renderer.setRenderTarget(null);
+    }
+    kept.set(name, s);
+    for (const [k, old] of kept) {
+      if (kept.size <= KEEP) break;
+      if (old === env || old === s || k === envName) continue;
+      kept.delete(k);
+      discard(old);
+    }
+    return s;
+  }
+  /** Prepare a background out of sight, then swap it in. */
   async function showScene(name) {
     if (!SCENES[name]) name = 'garden';
-    const turn = ++wanted, [make, tint] = SCENES[name], next = make(crowdShapes);
+    const turn = ++wanted, next = prepare(name);
     envName = name;
-    next.layout(sizeOf()[0]);
-    renderer.setRenderTarget(painted);
-    const compiled = Promise.all([renderer.compileAsync(next.group, worldCam, world), next.painting && renderer.compileAsync(next.painting.once, worldCam)]);
-    renderer.setRenderTarget(null);
-    await compiled;
-    while (turn === wanted && next.painting) {
+    await next.compiled;
+    // A rough picture is enough to begin with: layout() then has it painted in full, behind the sweep of light.
+    while (turn === wanted && next.painting && !next.painting.target) {
       const [aspect, w, h] = sizeOf();
-      if (await next.painting.paint(renderer, aspect, w, h)) break;
+      if (await next.painting.paint(renderer, aspect, Math.ceil(w * ROUGH), Math.ceil(h * ROUGH))) break;
       await new Promise((r) => setTimeout(r, 100)); // the graphics were reset halfway
     }
-    if (turn !== wanted) return discard(next);
-    if (env) discard(env);
+    if (turn !== wanted) return;
+    const first = !env;
+    env?.group.removeFromParent();
     env = next;
     world.add(env.group);
-    seen.tint.value.set(tint);
-    depthScan(true);
+    seen.tint.value.set(SCENES[name][1]);
+    depthScan(true, first ? 2.6 : 1.6);
     layout();
   }
 
@@ -486,7 +509,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
   canvas.addEventListener('webglcontextrestored', () => {
     quality.lower();
     scene.environment = world.environment = opalStudio(renderer);
-    env?.painting?.forget();
+    for (const s of kept.values()) s.painting?.forget();
     sized = '';
     layout();
   });
@@ -719,6 +742,8 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
     images,
     get scene() { return envName; },
     setScene: showScene,
+    /** Someone is about to choose this scene: get a head start. */
+    expect(name) { if (SCENES[name] && name !== envName) prepare(name); },
     scan: () => depthScan(false),
     /** 'hero' shows one big hand for the menus, 'game' the players' hands. */
     aim() { if (mode === 'hero') aim(); },

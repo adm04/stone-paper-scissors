@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ridges, noise } from './noise.js';
 import { glowSprite } from './materials.js';
 
@@ -50,10 +51,11 @@ function shaft(color, strength) {
 }
 
 // ---------- Cave ----------
+let grain; // the stone's texture, made once
 function cave() {
   const group = new THREE.Group();
-  const bump = (() => {
-    const s = 512, c = document.createElement('canvas');
+  grain ??= (() => {
+    const s = 256, c = document.createElement('canvas');
     c.width = c.height = s;
     const x = c.getContext('2d'), d = x.createImageData(s, s);
     for (let i = 0; i < s * s; i++) {
@@ -72,7 +74,7 @@ function cave() {
   const stone = new THREE.MeshStandardMaterial({ color: '#4b524e', roughness: 1, envMapIntensity: 0.02 });
   // Grain is projected from three sides, so it never stretches around the boulders.
   stone.onBeforeCompile = (sh) => {
-    sh.uniforms.grain = { value: bump };
+    sh.uniforms.grain = { value: grain };
     sh.vertexShader = `varying vec3 vP, vG;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vG = normal;');
     sh.fragmentShader = `varying vec3 vP, vG; uniform sampler2D grain;
       float tri(float k){ vec3 w = pow(abs(normalize(vG)), vec3(4.)); w /= w.x + w.y + w.z;
@@ -89,7 +91,11 @@ function cave() {
         normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2));`);
   };
   const boulder = (seed, squash, rough, detail = 34) => {
-    const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new THREE.Vector3();
+    const ball = new THREE.IcosahedronGeometry(1, detail), v = new THREE.Vector3();
+    // Polyhedra come without shared corners; share them, for a smooth surface and a sixth of the work.
+    ball.deleteAttribute('normal');
+    ball.deleteAttribute('uv');
+    const g = mergeVertices(ball), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i);
       const r = 0.72 + ridges(v.x * 1.1 + seed, v.y * 1.1, v.z * 1.1, 6) * rough + noise(v.x * 1.7 + seed, v.y * 1.7, v.z * 1.7) * 0.3;
@@ -97,10 +103,6 @@ function cave() {
       p.setXYZ(i, v.x, v.y, v.z);
     }
     g.computeVertexNormals();
-    // Polyhedra come without shared corners; average them for a smooth surface.
-    const n = g.attributes.normal, sum = new Map(), key = (i) => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
-    for (let i = 0; i < p.count; i++) { const k = key(i), s = sum.get(k) ?? new THREE.Vector3(); s.add(v.fromBufferAttribute(n, i)); sum.set(k, s); }
-    for (let i = 0; i < p.count; i++) { v.copy(sum.get(key(i))).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
     const m = new THREE.Mesh(g, stone);
     group.add(m);
     return m;

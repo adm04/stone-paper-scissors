@@ -83,10 +83,11 @@ export class Painting {
     const gl = renderer.getContext(), camera = new THREE.Camera();
     Painting.busy++;
     try {
-      let y = 0, x = 0, area = 6000;
+      let y = 0, x = 0, high = 0, area = 6000;
       while (y < h) {
-        // Tiles are rows of blocks 64 high; a block is as wide as this device manages in a frame or so.
-        const high = Math.min(64, h - y), wide = Math.min(Math.max(Math.round(area / high), 16), w - x);
+        // A tile covers as much as this device manages in a frame or so: part of a row, or many rows at once.
+        if (!x) high = Math.min(Math.max(Math.round(area / w), 64), h - y);
+        const wide = Math.min(Math.max(Math.round(area / high), 16), w - x);
         next.scissor.set(x, y, wide, high);
         this.aim.value = aspect;
         const old = renderer.getRenderTarget(), sent = performance.now();
@@ -103,7 +104,7 @@ export class Painting {
         }
         if (fence) gl.deleteSync(fence);
         const took = performance.now() - sent;
-        area = Math.min(Math.max(area * (took < 24 ? 1.8 : took > 50 ? 0.5 : 1), 1500), 90000);
+        area = Math.min(Math.max(area * (took < 24 ? 2.5 : took > 50 ? 0.5 : 1), 1500), 3e5);
         x += wide;
         if (x >= w) { x = 0; y += high; }
       }

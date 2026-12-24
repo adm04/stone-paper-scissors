@@ -89,7 +89,7 @@ h1 em { font: italic 400 25px/1 var(--serif); letter-spacing: -.01em; text-shado
 [data-card=practise], [data-tint=practise] { --deep: #7d2812; --mid: #f0562c; --hot: #ffe63d; }
 [data-card=compete], [data-tint=compete] { --deep: #6a4a00; --mid: #dba112; --hot: #fff0a0; }
 [data-card=scene], [data-tint=scene] { --deep: #12489f; --mid: #2f8bea; --hot: #74f3e0; }
-.mode { --near: 0; --slosh: 0px; display: flex; flex-direction: column; justify-content: space-between; padding: calc(18px * var(--k, 1)) calc(20px * var(--k, 1)); border-radius: calc(34px * var(--k, 1)); overflow: hidden; text-align: left; background: #050507; touch-action: none; will-change: transform; }
+.mode { container-type: inline-size; --near: 0; --slosh: 0px; display: flex; flex-direction: column; justify-content: space-between; padding: calc(18px * var(--k, 1)) calc(20px * var(--k, 1)); border-radius: calc(34px * var(--k, 1)); overflow: hidden; text-align: left; background: #050507; touch-action: none; will-change: transform; }
 /* the light: brightest along the bottom, climbing up both sides, around a soft black hollow with a domed floor */
 .mode::before { content: ""; position: absolute; inset: 0; opacity: var(--near);
   background: radial-gradient(75% 30% at 56% 104%, var(--hot), #0000), linear-gradient(to top, var(--hot) -6%, var(--mid) 21%, var(--deep) 46%, color-mix(in srgb, var(--deep) 62%, #000) 100%); }
@@ -98,11 +98,11 @@ h1 em { font: italic 400 25px/1 var(--serif); letter-spacing: -.01em; text-shado
 .mode.poured::before, .mode.poured::after { display: none; }
 .mode > :not(.flow) { position: relative; z-index: 1; opacity: calc(.6 + .4 * var(--near)); }
 .mode .rim { position: absolute; }
-.mode .top { display: flex; align-items: center; gap: calc(9px * var(--k, 1)); font-size: calc(16px * var(--k, 1)); font-weight: 600; white-space: nowrap; }
+.mode .top { display: flex; align-items: center; gap: min(calc(9px * var(--k, 1)), 5cqw); font-size: min(calc(16px * var(--k, 1)), 11cqw); font-weight: 600; white-space: nowrap; }
 .mode svg { width: calc(23px * var(--k, 1)); height: calc(23px * var(--k, 1)); fill: currentColor; flex: none; }
 .mode .low { display: grid; }
-.mode b { font-size: calc(48px * var(--k, 1)); text-shadow: 0 2px 16px #0009; line-height: 1.05; font-weight: 700; letter-spacing: -.035em; }
-.mode small { font-size: max(calc(14.500px * var(--k, 1)), 11.500px); font-weight: 600; white-space: nowrap; text-shadow: 0 0 3px #000c, 0 1px 10px #000c; margin-top: 3px; }
+.mode b { font-size: calc(min(48px * var(--k, 1), 30cqw) * var(--fit, 1)); text-shadow: 0 2px 16px #0009; line-height: 1.05; font-weight: 700; letter-spacing: -.035em; }
+.mode small { font-size: max(calc(14.500px * var(--k, 1)), 11.500px); font-weight: 600; line-height: 1.15; text-shadow: 0 0 3px #000c, 0 1px 10px #000c; margin-top: 5px; }
 .mode { box-shadow: inset 0 0 0 1.2px color-mix(in srgb, color-mix(in srgb, var(--mid) 45%, #fff) calc(var(--near) * 62%), #ffffff3d); }
 .mode:focus-visible { outline-offset: -5px; }
 .marks { width: 100%; display: flex; justify-content: center; align-items: center; gap: 5px; pointer-events: none; }

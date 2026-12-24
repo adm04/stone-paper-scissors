@@ -502,6 +502,8 @@ function labelScene() {
   document.body.dataset.scene = sceneName;
   $('scene').textContent = 'Scene';
   $('sceneBig').textContent = SCENE_NAMES[sceneName];
+  // Long words get smaller letters, so they fit the card.
+  $('sceneBig').style.setProperty('--fit', Math.min(6 / Math.max(...SCENE_NAMES[sceneName].split(' ').map((w) => w.length)), 1));
   for (const b of document.querySelectorAll('[data-pick]')) b.setAttribute('aria-pressed', b.dataset.pick === sceneName);
   document.querySelector(`[name=scene][value=${sceneName}]`).checked = true;
   if (document.body.dataset.screen === 'lobby') document.querySelector(`[name=scene][value=${sceneName}]`).parentNode.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
@@ -514,7 +516,12 @@ function changeScene(name) {
   stage?.setScene(sceneName); // revealed by a depth scan, near to far
 }
 for (const r of document.querySelectorAll('[name=scene]')) r.onchange = () => changeScene(r.value);
-for (const b of document.querySelectorAll('[data-pick]')) b.onclick = () => changeScene(b.dataset.pick);
+for (const b of document.querySelectorAll('[data-pick]')) {
+  let soon;
+  b.onpointerenter = () => { soon = setTimeout(() => stage?.expect(b.dataset.pick), 80); };
+  b.onpointerleave = () => clearTimeout(soon);
+  b.onclick = () => changeScene(b.dataset.pick);
+}
 $('scene').onclick = () => {
   const all = Object.keys(SCENE_NAMES);
   changeScene(all[(all.indexOf(sceneName) + 1) % all.length]);
