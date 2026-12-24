@@ -328,3 +328,24 @@ label.row:focus-within .pen { stroke: var(--b); }
   #lobby .status, #lobby .solo { grid-column: 1 / -1; } #lobby .solo { margin-top: 8px; }
   #shareBlock, #rosterBlock { width: 100%; } #shareBlock[hidden] + #rosterBlock { grid-column: 1 / -1; }
 }
+
+/* phones: everything a size smaller, so more of the scene shows */
+@media (max-width: 599.9px) {
+  .row { min-height: 50px; font-size: 15px; } .row input:not([type=radio]) { height: 48px; font-size: 16px; } /* below 16px an iPhone zooms in */
+  .pen { width: 30px; height: 30px; padding: 7px; border-radius: 10px; }
+  .panel { padding: 2px 16px 13px; border-radius: 26px; }
+  .panel[data-tint=scene] { padding-block: 6px; } .panel[data-tint=scene] .pick { min-height: 41px; font-size: 14px; }
+  .timer b { width: 38px; height: 39px; padding-top: 3px; font-size: 16px; }
+  .btn { height: 44px; font-size: 15px; } .btn.primary { height: 48px; font-size: 16px; } .panel .btn.primary { margin-top: 8px; }
+  #lobby { width: min(340px, 100%); padding: 14px 16px 12px; border-radius: 28px; font-size: 14px; }
+  .code { font-size: 42px; margin-block: 2px 10px; } .count { margin: 12px 0 6px; } .roster { margin-bottom: 12px; }
+  .hint { margin-top: 8px; font-size: 13px; } button.quiet.solo { margin-top: 8px; }
+  .scenes { font-size: 13px; padding: 3px; } .scenes span { padding: 8px 12px; }
+  .plate { width: 78px; } .plate b { width: 68px; height: 36px; font-size: 18px; } .plate .name, .target { font-size: 13px; } .target { padding-top: 8px; }
+  .dock { gap: 8px; } .prompt { font-size: 15px; } .tools { gap: 6px; }
+  .says button { height: 32px; font-size: 13px; } .extras .quiet { padding-block: 10px; font-size: 13px; } .reacts button { font-size: 18px; }
+}
+@media (max-width: 599.9px) and (min-height: 560.1px) {
+  .moves { width: min(360px, 100%); } .moves button { height: 92px; padding: 5px 4px 8px; border-radius: 26px; font-size: 14px; } .moves img { height: 56px; }
+}
+@media (max-width: 340px) { .extras .quiet { font-size: 12px; } }

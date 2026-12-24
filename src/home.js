@@ -74,15 +74,15 @@ export function createHome({ aim, hand }) {
     const w = innerWidth, h = innerHeight - (innerHeight >= 600 ? 24 : 0); // room for the credit line; short screens have a free spot for it
     const top = h < 480 ? 50 : 60, gap = clamp(h * 0.028, 8, 30), wide = Math.min(w - 32, 440);
     // What is left for the ring and the cards once the whole list has its place below them.
-    const LIST = 218, room = h - top - gap - 30 - LIST - 16;
+    const phone = w < 600, LIST = phone ? 180 : 218, room = h - top - gap - 30 - LIST - 16;
     // A screen that is wide but not tall puts the list beside the cards instead.
     const side = room < 270 && w >= 600, fits = side || room >= 215;
     const share = side ? h - top - gap - 34 : fits ? room : h * 0.62;
-    const D = clamp(share * 0.47, 84, 330), S = clamp(Math.min(side ? w * 0.27 : w * 0.6, (share - D) / 1.1), 100, 290);
+    const D = clamp(share * 0.47, 84, 330), S = clamp(Math.min(side ? w * 0.27 : w * (phone ? 0.42 : 0.6), (share - D) / 1.1), 100, 290);
     const cx = side ? w * 0.27 : w / 2;
     // Whatever is still left over is shared out above and below.
     const spare = fits && !side ? Math.max(room - D - S * 1.1, 0) * 0.4 : 0;
-    box = { w, h, D, S, top, wide, cx, side, fits, cy: top + spare + D / 2, cardY: top + spare + D + gap, openH: clamp(h * 0.25, 110, 215) };
+    box = { w, h, D, S, top, wide, cx, side, fits, cy: top + spare + D / 2, cardY: top + spare + D + gap, openH: phone ? clamp(h * 0.17, 100, 136) : clamp(h * 0.25, 110, 215) };
     home.toggleAttribute('data-fits', fits);
     home.style.setProperty('--k', clamp(S / 196, 0.68, 1).toFixed(3)); // text shrinks with the cards
     if (side) openGoal = open = 0;
