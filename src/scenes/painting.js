@@ -15,26 +15,46 @@ const HEAD = /* glsl */`precision highp float; precision highp int;
 in vec2 ndc; uniform float aspect; const float T = ${Math.tan((FOV * Math.PI) / 360).toFixed(5)}; const vec3 EYE = vec3(0., 0., ${DEPTH.toFixed(4)}); const float SKY = 400.;
 ${NOISE}`;
 const VERT = 'out vec2 ndc; void main(){ ndc = position.xy; gl_Position = vec4(position.xy, 0., 1.); }';
-/** Marches a heightfield `float H(vec2 xz, int detail)`. Returns SKY when nothing is hit. */
+/** Marches a heightfield `float H(vec2 xz, int detail)`. Returns SKY when nothing is hit. Needs `CEILING`, a height nothing reaches. */
 export const MARCH = /* glsl */`
-float march(vec3 rd, float far){ float t = 2.5, last = t; for (int i = 0; i < 170; i++) { vec3 p = EYE + rd * t; float d = p.y - H(p.xz, 5);
-    if (d < .004 * t) { float a = last, b = t; for (int k = 0; k < 6; k++) { float m = (a + b) * .5; vec3 q = EYE + rd * m; if (q.y < H(q.xz, 5)) b = m; else a = m; } return b; }
-    last = t; t += max(d * .42, .012 * t); if (t > far) return SKY; } return t; }
-vec3 slope(vec2 p, float e, int n){ return normalize(vec3(H(p - vec2(e, 0), n) - H(p + vec2(e, 0), n), 2. * e, H(p - vec2(0, e), n) - H(p + vec2(0, e), n))); }
+// H is costly to compile as well as to run, so each of these calls it from a single place.
+float march(vec3 rd, float far){
+  float t = 2.5, a = t, b = 0., d = 1.; int halvings = 0;
+  for (int i = 0; i < 180; i++) {
+    vec3 p = EYE + rd * t;
+    if (rd.y > 0. && p.y > CEILING) return SKY;
+    d = p.y - H(p.xz, d < .9 ? 5 : 3);
+    if (halvings > 0) { if (d < 0.) b = t; else a = t; if (++halvings > 6) return b; t = (a + b) * .5; }
+    else if (d < .004 * t) { b = t; halvings = 1; t = (a + b) * .5; }
+    else { a = t; t += max(d * .42, .012 * t); if (t > far) return SKY; }
+  }
+  return t;
+}
+/** Slope of the ground in xy, its mean height nearby in z. */
+vec3 around(vec2 p, float e, int n){ vec3 s = vec3(0.); vec2 o = vec2(1., 0.); for (int i = 0; i < 4; i++) { s += vec3(o, .25) * H(p + o * e, n); o = vec2(-o.y, o.x); } return s; }
+vec3 slope(vec2 p, float e, int n){ vec3 s = around(p, e, n); return normalize(vec3(-s.x, 2. * e, -s.y)); }
 `;
 
+const later = () => new Promise((r) => requestAnimationFrame(r));
+
 /**
+ * The slow picture is painted in small tiles, each sent only once the graphics chip has finished the last.
+ * One long job would freeze the page, and browsers kill the graphics of a page that hogs the chip.
  * `still`: GLSL with `void still(vec3 rd, out vec3 col, out float dist, out vec4 extra)`, drawn once.
  * `alive`: GLSL with `void alive(vec3 rd, inout vec3 col, inout float dist, vec4 extra)`, drawn every frame.
  */
 export class Painting {
+  /** How many pictures are being painted now. */
+  static busy = 0;
   constructor(still, alive) {
-    this.target = new THREE.WebGLRenderTarget(4, 4, { count: 2, type: THREE.HalfFloatType, depthBuffer: false });
-    this.uniforms = { aspect: { value: 1 }, time: { value: 0 }, picture: { value: this.target.textures[0] }, extra: { value: this.target.textures[1] } };
+    this.target = null;
+    this.job = 0;
+    this.uniforms = { aspect: { value: 1 }, time: { value: 0 }, picture: { value: null }, extra: { value: null } };
+    this.aim = { value: 1 }; // aspect of the picture being painted
     const flat = { glslVersion: THREE.GLSL3, vertexShader: VERT, uniforms: this.uniforms, depthTest: false };
     const quad = new THREE.PlaneGeometry(2, 2);
     this.once = new THREE.Scene();
-    const base = new THREE.Mesh(quad, new THREE.ShaderMaterial({ ...flat, uniforms: { aspect: this.uniforms.aspect }, fragmentShader: `${HEAD}
+    const base = new THREE.Mesh(quad, new THREE.ShaderMaterial({ ...flat, uniforms: { aspect: this.aim }, fragmentShader: `${HEAD}
       layout(location = 0) out vec4 a; layout(location = 1) out vec4 b;
       ${still}
       void main(){ vec3 col = vec3(0.); float dist = SKY; vec4 e = vec4(0.); still(normalize(vec3(ndc.x * aspect * T, ndc.y * T, -1.)), col, dist, e); a = vec4(min(col, vec3(60.)), dist); b = e; }` }));
@@ -52,13 +72,51 @@ export class Painting {
     this.mesh.frustumCulled = false;
   }
 
-  layout(aspect, renderer, w, h) {
+  /** Paint for this size. Until it is done the old picture stays. Resolves true when finished, false if overtaken. */
+  async paint(renderer, aspect, w, h, settle = 0) {
+    if (this.target?.width === w && this.target.height === h) { this.job++; return true; }
+    const job = ++this.job;
+    if (settle) await new Promise((r) => setTimeout(r, settle)); // the size may still be changing
+    if (job !== this.job) return false;
+    const next = new THREE.WebGLRenderTarget(w, h, { count: 2, type: THREE.HalfFloatType, depthBuffer: false });
+    next.scissorTest = true;
+    const gl = renderer.getContext(), camera = new THREE.Camera();
+    Painting.busy++;
+    try {
+      let y = 0, x = 0, area = 6000;
+      while (y < h) {
+        // Tiles are rows of blocks 64 high; a block is as wide as this device manages in a frame or so.
+        const high = Math.min(64, h - y), wide = Math.min(Math.max(Math.round(area / high), 16), w - x);
+        next.scissor.set(x, y, wide, high);
+        this.aim.value = aspect;
+        const old = renderer.getRenderTarget(), sent = performance.now();
+        renderer.setRenderTarget(next);
+        renderer.render(this.once, camera);
+        renderer.setRenderTarget(old);
+        const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        let done = false;
+        while (!done) {
+          await later();
+          if (job !== this.job || gl.isContextLost()) { next.dispose(); return false; }
+          done = !fence || gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED;
+        }
+        if (fence) gl.deleteSync(fence);
+        const took = performance.now() - sent;
+        area = Math.min(Math.max(area * (took < 24 ? 1.8 : took > 50 ? 0.5 : 1), 1500), 90000);
+        x += wide;
+        if (x >= w) { x = 0; y += high; }
+      }
+    } finally { Painting.busy--; }
+    this.target?.dispose();
+    this.target = next;
+    this.uniforms.picture.value = next.textures[0];
+    this.uniforms.extra.value = next.textures[1];
     this.uniforms.aspect.value = aspect;
-    if (this.target.width === w && this.target.height === h) return;
-    this.target.setSize(w, h);
-    const old = renderer.getRenderTarget();
-    renderer.setRenderTarget(this.target);
-    renderer.render(this.once, new THREE.Camera());
-    renderer.setRenderTarget(old);
+    return true;
   }
+
+  /** The graphics were reset and took the picture with them. */
+  forget() { this.job++; this.target = null; }
+  dispose() { this.job++; this.target?.dispose(); this.target = null; }
 }

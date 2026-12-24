@@ -5,7 +5,7 @@ import { halfWidth, rnd, small } from './view.js';
 
 const WATER = /* glsl */`vec3 water(float y){ return mix(vec3(.004, .035, .062), vec3(.022, .2, .26), smoothstep(-.28, .42, y)) + vec3(.12, .42, .4) * pow(smoothstep(.1, .5, y), 2.); }
 vec3 sunk(vec3 c, vec3 rd, float d){ return c * exp(-d * vec3(.15, .045, .034)) + water(rd.y) * (1. - exp(-max(d - 3., 0.) * .055)); }`;
-const STILL = WATER + /* glsl */`
+const STILL = WATER + /* glsl */`const float CEILING = 3.;
 float reef(vec2 p){ return smoothstep(.5, .72, fbm(p * .19 + 3.1, 4) + smoothstep(1.5, 8., abs(p.x + sin(p.y * .3))) * .3 - .16); }
 float H(vec2 p, int n){
   float sand = -3.75 + .28 * sin(p.x * .32 + .7) + .22 * sin(p.y * .37 + p.x * .2) + sin(p.y * 5.5 + fbm(p * .7, 3) * 9.) * .022;
@@ -17,7 +17,7 @@ float H(vec2 p, int n){
 void still(vec3 rd, out vec3 col, out float dist, out vec4 e){
   e = vec4(0.); dist = march(rd, 70.); col = water(rd.y); if (dist >= SKY) return;
   vec3 p = EYE + rd * dist; vec2 q = p.xz; vec3 n = slope(q, .0035 * dist, 8); float k = reef(q);
-  float hollow = clamp(.45 + (p.y - (H(q + vec2(.45, 0), 4) + H(q - vec2(.45, 0), 4) + H(q + vec2(0, .45), 4) + H(q - vec2(0, .45), 4)) * .25) * 1.5, .1, 1.1);
+  float hollow = clamp(.45 + (p.y - around(q, .45, 4).z) * 1.5, .1, 1.1);
   vec3 sand = mix(vec3(.5, .43, .3), vec3(.72, .64, .47), fbm(q * 3., 5)) * (.8 + .3 * noise(q * 45.));
   // Rock crusted with growth: each patch of the reef has its own colour.
   vec2 s = q + p.y * vec2(.9, .55); float patch_ = noise(s * .85 + 5.), polyps = smoothstep(.35, .75, noise(s * 11.)) * .6 + noise(s * 24.) * .5;
@@ -132,9 +132,8 @@ export function ocean() {
   const corals = [['#e8506a', 0.62, -2.2, 1.25, -1], ['#f08a3a', 0.35, -4.4, 1.1, 1], ['#a45bd8', 0.8, -3.2, 1.4, 1], ['#f2c14a', 0.55, -7, 1.7, -1], ['#ff7fb0', 0.2, -8.5, 1.3, 1]].map(([c, x, z, s, side]) => { const m = coral(c); m.scale.setScalar(s); m.rotation.y = rnd(0, 6); group.add(m); return { m, x, z, side }; });
   group.add(painting.mesh, weed, school, bubbles(time));
   return {
-    group,
+    group, painting,
     layout(...size) {
-      painting.layout(...size);
       weed.material.uniforms.wide.value = school.material.uniforms.wide.value = halfWidth(size[0], 0);
       for (const { m, x, z, side } of corals) { m.position.x = side * halfWidth(size[0], z) * x; m.position.z = z; m.position.y = seabed(m.position.x, z) - 0.1; }
     },

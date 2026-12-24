@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { DIGITS, buildHand } from './handshape.js';
 import { ACCENTS, clock, elements, glowSprite, opal, opalStudio } from './materials.js';
 import { SCENES, FOV, DEPTH } from './environments.js';
+import { quality } from './quality.js';
+import { Painting } from './scenes/painting.js';
 import { Person } from './people.js';
 import { noise } from './noise.js';
 import { Sheet, Dustbin } from './bin.js';
@@ -242,11 +244,10 @@ function freeze(hand, pose) {
  * @param heroSpot returns { x, y, size } in CSS pixels: where the menu wants the big hand
  */
 export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep = () => {}) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.level < 2, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.setClearColor('#000000', 0);
-  let ratio = Math.min(devicePixelRatio || 1, 2);
   const scene = new THREE.Scene();
   scene.environment = opalStudio(renderer);
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 120);
@@ -275,14 +276,13 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
   const dim = new Hand({ soft: shapes.crowd }, scene, 0);
   const crowdShapes = ['rock', 'paper', 'scissors'].map((p) => freeze(dim, p));
   dim.dispose();
-  const built = {};
   let env = null, envName = null;
   // Scenery is drawn into a texture at reduced size, every other frame. That keeps
   // phones cool, and the slight softness puts the focus on the hands.
   const world = new THREE.Scene(), worldCam = new THREE.PerspectiveCamera(FOV, 1, 0.5, 450);
   worldCam.position.z = DEPTH;
   world.environment = scene.environment;
-  const painted = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2, depthTexture: new THREE.DepthTexture(4, 4) });
+  const painted = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: quality.now.samples, depthTexture: new THREE.DepthTexture(4, 4) });
   const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false,
     uniforms: { map: { value: painted.texture }, depth: { value: painted.depthTexture }, scan: { value: 1 }, hide: { value: 0 }, near: { value: worldCam.near }, far: { value: worldCam.far }, dim: { value: 0 }, tint: { value: new THREE.Color('#9fc4ff') }, px: { value: new THREE.Vector2() } },
@@ -323,23 +323,44 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
     scanTime = seconds;
     seen.hide.value = reveal ? 1 : 0;
   }
-  function showScene(name) {
+  const discard = (e) => {
+    e.painting?.dispose();
+    e.group.removeFromParent();
+    e.group.traverse((o) => {
+      o.geometry?.dispose();
+      for (const m of [o.material].flat()) { if (!m) continue; m.map?.dispose(); for (const u of Object.values(m.uniforms ?? {})) if (u.value?.isTexture) u.value.dispose(); m.dispose(); }
+    });
+  };
+  /** Size of the scenery picture. */
+  const sizeOf = () => { const w = innerWidth, h = innerHeight, k = quality.scenery(w, h); return [w / h, Math.max(Math.round(w * k), 4), Math.max(Math.round(h * k), 4)]; };
+  let wanted = 0;
+  /** Prepare a background out of sight, then swap it in. Only one is kept in memory. */
+  async function showScene(name) {
     if (!SCENES[name]) name = 'garden';
-    const [make, tint] = SCENES[name];
-    built[name] ??= make(crowdShapes);
-    env?.group.removeFromParent();
-    env = built[name];
+    const turn = ++wanted, [make, tint] = SCENES[name], next = make(crowdShapes);
     envName = name;
+    next.layout(sizeOf()[0]);
+    renderer.setRenderTarget(painted);
+    const compiled = Promise.all([renderer.compileAsync(next.group, worldCam, world), next.painting && renderer.compileAsync(next.painting.once, worldCam)]);
+    renderer.setRenderTarget(null);
+    await compiled;
+    while (turn === wanted && next.painting) {
+      const [aspect, w, h] = sizeOf();
+      if (await next.painting.paint(renderer, aspect, w, h)) break;
+      await new Promise((r) => setTimeout(r, 100)); // the graphics were reset halfway
+    }
+    if (turn !== wanted) return discard(next);
+    if (env) discard(env);
+    env = next;
     world.add(env.group);
     seen.tint.value.set(tint);
     depthScan(true);
-    stale = 0;
     layout();
   }
 
   let shake = 0, camX = 0, camY = 0, camZ = 14, zoom = 1, zoomGoal = 1;
   let view = { w: 7, h: 4 }; // world units visible in the free part of the screen
-  let sized = '', every = 2;
+  let sized = '';
   const warp = new Warp();
   let props = [], shards = [], people = [], crowd = null;
 
@@ -353,7 +374,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
   }
 
   function layout() {
-    const w = innerWidth, h = innerHeight;
+    const w = innerWidth, h = innerHeight, ratio = quality.ratio(w, h);
     // Resizing wipes the picture, so only do it when the size really changed.
     if (sized !== `${w} ${h} ${ratio}`) {
       sized = `${w} ${h} ${ratio}`;
@@ -403,10 +424,12 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
     if (env) {
       worldCam.aspect = w / h;
       worldCam.updateProjectionMatrix();
-      const k = Math.min(ratio * 0.7, 1.2);
-      painted.setSize(Math.round(w * k), Math.round(h * k));
+      const [aspect, sw, sh] = sizeOf();
+      if (painted.samples !== quality.now.samples) { painted.samples = quality.now.samples; painted.dispose(); }
+      painted.setSize(sw, sh);
       seen.px.value.set(painted.width, painted.height);
-      env.layout(w / h, renderer, painted.width, painted.height);
+      env.layout(aspect);
+      env.painting?.paint(renderer, aspect, sw, sh, 250);
       const tallness = 2 * 60 * Math.tan((FOV * RAD) / 2) * 1.03;
       backdrop.scale.set(tallness * (w / h), tallness, 1);
       stale = 0;
@@ -443,7 +466,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
   }
   const images = portraits();
   await step(0.74);
-  showScene(sceneName);
+  await showScene(sceneName);
   await step(0.86);
 
   // Compile the elements now, so transforming never stutters.
@@ -455,20 +478,32 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
   hero.become('soft', hero.skin);
   renderer.compile(warp.scene, warp.camera);
   await step(0.95);
-  addEventListener('resize', layout);
+  let settling;
+  addEventListener('resize', () => { clearTimeout(settling); settling = setTimeout(layout, 120); });
+  // The graphics driver can reset at any time. Everything it held is gone, so make it again, a little lighter.
+  canvas.addEventListener('webglcontextrestored', () => {
+    quality.lower();
+    scene.environment = world.environment = opalStudio(renderer);
+    env?.painting?.forget();
+    sized = '';
+    layout();
+  });
 
-  let heroAt = 0, heroStep = 0, slow = 0, frames = 0, last = performance.now(), time = 0;
+  let heroAt = 0, heroStep = 0, slow = 0, late = 0, frames = 0, last = performance.now(), time = 0;
   renderer.setAnimationLoop((now) => {
+    // Fast screens ask for 120 or more pictures a second; about 60 are enough.
+    if (now - last < 12) return;
     const real = (now - last) / 1000;
     const dt = Math.min(Math.max(real, 0), 0.05);
     last = now;
     time += dt;
     clock.value = time;
-    // Drop the resolution once or twice on phones that can't keep up.
-    if (real < 0.25) { frames++; slow += real; }
-    if (frames === 90) {
-      if (slow / frames > 0.03) every = 3;
-      if (slow / frames > 0.03 && ratio > 1) { ratio = Math.max(1, ratio - 0.5); layout(); }
+    // Give up some detail on devices that can't keep up. The first seconds don't count.
+    if (real < 0.5 && time > 3 && !Painting.busy) { frames++; slow += real; }
+    if (frames >= 60 || slow > 2.5) {
+      // Twice in a row, so a single hiccup costs nothing.
+      late = slow / frames > 0.028 ? late + 1 : 0;
+      if (late > 1) { late = 0; if (quality.lower()) layout(); }
       frames = slow = 0;
     }
     if (mode === 'hero') {
@@ -491,7 +526,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
     zoom = lerp(zoom, zoomGoal, 1 - Math.exp(-7 * dt));
     shake *= Math.exp(-6 * dt);
     camera.position.set(camX + Math.sin(time * 71) * shake, camY / zoom + Math.cos(time * 63) * shake, camZ / zoom);
-    if (stale % every === 0 && !(calm && stale > 9)) {
+    if (env && stale % (mode === 'hero' && gloomGoal < 1 ? 3 : quality.now.every) === 0 && !(calm && stale > 9)) {
       env.update(time);
       renderer.setRenderTarget(painted);
       renderer.render(world, worldCam);
@@ -670,6 +705,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
   return {
     images,
     get scene() { return envName; },
+    get memory() { return { ...renderer.info.memory, programs: renderer.info.programs.length, level: quality.level }; },
     setScene: showScene,
     scan: () => depthScan(false),
     /** 'hero' shows one big hand for the menus, 'game' the players' hands. */

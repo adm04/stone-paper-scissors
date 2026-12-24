@@ -6,7 +6,7 @@ export function createLoader() {
   let call = () => {}, burst;
   const parted = new Promise((r) => { burst = r; });
   const heard = (m) => { if (m === 'burst') { el.classList.add('gone'); burst(); } else el.remove(); };
-  const size = () => ({ w: innerWidth, h: innerHeight, k: Math.min(devicePixelRatio || 1, 2) });
+  const size = () => ({ w: innerWidth, h: innerHeight, k: Math.min(devicePixelRatio || 1, 1.5) });
   const resize = () => call('resize', size());
   if (!calm) {
     addEventListener('resize', resize);

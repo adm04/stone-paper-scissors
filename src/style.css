@@ -37,7 +37,7 @@ main, .ghost { position: fixed; inset: 0; display: flex; flex-direction: column;
 .card { display: none; pointer-events: auto; width: min(390px, 100%); text-align: center; animation: rise .7s cubic-bezier(.2, .8, .2, 1); }
 @keyframes rise { from { transform: translateY(26px); opacity: 0; } }
 [data-screen=home] #home, [data-screen=lobby] #lobby { display: block; }
-#lobby { padding: 20px 22px 16px; border-radius: 34px; border: 1.5px solid #0000; background: linear-gradient(#08090ddb, #08090ddb) padding-box, linear-gradient(160deg, #ffffff40, #ffffff12 45%, #ffffff26) border-box; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+#lobby { padding: 20px 22px 16px; border-radius: 34px; border: 1.5px solid #0000; background: linear-gradient(#08090de6, #08090de6) padding-box, linear-gradient(160deg, #ffffff40, #ffffff12 45%, #ffffff26) border-box; }
 input::placeholder { color: var(--soft); opacity: 1; }
 .seg, .scenes { display: flex; align-items: center; border-radius: 26px; }
 .seg legend { float: left; color: var(--soft); margin-right: auto; padding: 0; }

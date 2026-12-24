@@ -80,7 +80,7 @@ export async function cutPage(canvas, color, sfx) {
   if (calm) return;
   const at = run, w = innerWidth, h = innerHeight, len = Math.hypot(w, h) * 1.2;
   const shot = document.createElement('canvas');
-  const k = Math.min(1, 1400 / Math.max(canvas.width, canvas.height));
+  const k = Math.min(1, 1100 / Math.max(canvas.width, canvas.height));
   shot.width = canvas.width * k;
   shot.height = canvas.height * k;
   shot.getContext('2d').drawImage(canvas, 0, 0, shot.width, shot.height);

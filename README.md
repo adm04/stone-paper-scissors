@@ -48,6 +48,7 @@ The page must be served over HTTPS (Vercel does this) or from `localhost`.
 - `src/handshape.js`, `src/materials.js`: the hand model and its opal, stone, paper and steel looks
 - `src/environments.js`: the list of backgrounds, with the moon garden, cave and crowd
 - `src/scenes/`: the realistic backgrounds. `painting.js` ray-marches a landscape once per screen size, then animates it cheaply
+- `src/quality.js`: how much detail this device gets
 - `src/loader.js`, `src/loader.worker.js`, `src/loaderart.js`: the loading picture
 - `src/flow.js`, `src/shader.js`: the moving light in the home cards, and the canvas it shares with the buttons
 - `src/people.js`: the dabbing figures

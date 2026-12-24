@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Painting, MARCH } from './painting.js';
 import { rnd } from './view.js';
 
-const PLACE = /* glsl */`const float LAVA = -3.3; const vec2 PEAK = vec2(3., -60.); const float TOP = 10.5;`;
+const PLACE = /* glsl */`const float LAVA = -3.3; const float CEILING = 14.; const vec2 PEAK = vec2(3., -60.); const float TOP = 10.5;`;
 const STILL = PLACE + /* glsl */`
 float H(vec2 p, int n){
   vec2 c = p - PEAK; float r = length(c), body = exp(-pow(r / 13.5, 1.05)) * 19.;
@@ -27,7 +27,7 @@ void still(vec3 rd, out vec3 col, out float dist, out vec4 e){
   vec3 n = slope(q, .004 * dist, 8), broad = slope(q, .5, 4);
   float up = p.y - LAVA; vec2 s = q + p.y * vec2(.8, .6); float crack = ridge(s * 1.6, 7) * smoothstep(.1, .5, fbm(s * 4., 5));
   vec3 rock = mix(vec3(.028, .026, .03), vec3(.085, .07, .066), fbm(s * 1.7, 6)) * (.3 + crack * 1.5);
-  float hollow = clamp(.35 + (p.y - (H(q + vec2(.7, 0), 3) + H(q - vec2(.7, 0), 3) + H(q + vec2(0, .7), 3) + H(q - vec2(0, .7), 3)) * .25) * .9, .12, 1.);
+  float hollow = clamp(.35 + (p.y - around(q, .7, 3).z) * .9, .12, 1.);
   col = rock * vec3(.45, .55, .85) * (max(dot(n, normalize(vec3(-.5, .75, .35))), 0.) * 1.7 + .22) * hollow;
   // Light thrown up by the lava: strongest low down and on faces that lean over it.
   float warm = exp(-up * 1.15) * (1.1 - n.y * .8 + (1. - broad.y));
@@ -98,5 +98,5 @@ function cinders(count, fountain) {
 export function volcano() {
   const group = new THREE.Group(), painting = new Painting(STILL, ALIVE), near = cinders(110), far = cinders(160, true);
   group.add(painting.mesh, near, far);
-  return { group, layout: (...size) => painting.layout(...size), update(t) { painting.uniforms.time.value = near.material.uniforms.t.value = far.material.uniforms.t.value = t; } };
+  return { group, painting, layout() {}, update(t) { painting.uniforms.time.value = near.material.uniforms.t.value = far.material.uniforms.t.value = t; } };
 }

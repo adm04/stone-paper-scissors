@@ -9,7 +9,7 @@ import { ocean } from './scenes/ocean.js';
 import { beach } from './scenes/beach.js';
 
 export { FOV, DEPTH };
-// Each environment has layout(aspect, renderer, w, h), which fits it to the screen, and update(time), which moves it.
+// Each environment has layout(aspect), which fits it to the screen, and update(time), which moves it.
 
 function dust(count, color, size, box) {
   const g = new THREE.BufferGeometry();
@@ -208,7 +208,7 @@ function moonGarden() {
     // Low in the middle, tall towards the edges: a clearing.
     const edge = Math.min(Math.abs(x) * 1.25, 1);
     return { x, z, h: rnd(0.6, 1.05) + edge * edge * rnd(0.3, 1.7), kind: Math.random() < 0.6 ? (Math.random() < 0.65 ? 0 : 4) : [1, 2, 2, 2, 5, 5][(Math.random() * 6) | 0], edge };
-  }).sort((a, b) => a.z - b.z);
+  }).sort((a, b) => b.z - a.z); // nearest first, so what they hide is never drawn
   items.forEach((it, i) => {
     place.set([it.x, it.z, it.h, Math.random()], i * 4);
     const pool = Math.exp(-(it.x * it.x * 7 + (it.z + 6) ** 2 * 0.07));
@@ -218,7 +218,6 @@ function moonGarden() {
   geo.setAttribute('look', new THREE.InstancedBufferAttribute(look, 4));
   geo.instanceCount = count;
   const mat = new THREE.ShaderMaterial({
-    transparent: true,
     uniforms: { map: { value: plantSheet() }, t: { value: 0 }, a: { value: 1 }, depth: { value: DEPTH } },
     vertexShader: `attribute vec4 place, look; uniform float t, a, depth; varying vec2 u; varying vec2 l;
       void main(){ u = vec2((look.x + (look.w > 0. ? uv.x : 1. - uv.x)) / 6., uv.y); l = vec2(look.y, look.z);

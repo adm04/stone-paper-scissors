@@ -62,12 +62,12 @@ const instanced = (g, at) => {
 const ROOT = `vec3 root(){ return vec3(at.x * wide * (${DEPTH.toFixed(3)} - at.y) / ${DEPTH.toFixed(3)}, ${GROUND.toFixed(1)}, at.y); }`;
 
 function grass(uniforms) {
-  const pos = [], idx = [], S = 4;
+  const pos = [], idx = [], S = 3;
   for (let i = 0; i <= S; i++) { const k = i / S; pos.push(-(1 - k ** 1.6), k, 0, 1 - k ** 1.6, k, 0); if (i < S) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
-  const at = [], n = small ? 9000 : 19000;
+  const at = [], n = small ? 6000 : 12000;
   for (let i = 0; i < n; i++) { const x = rnd(-1.12, 1.12), z = 4.6 - Math.random() ** 1.25 * 24; at.push(x, z, rnd(0.45, 1) * (0.42 + Math.min(Math.abs(x), 1) ** 1.6 * 0.75), Math.random()); }
   const m = new THREE.Mesh(instanced(g, at), plant(uniforms, `${ROOT} float gust(vec2 p);
     void grow(out vec3 w, out vec3 n, out vec3 c, out float k){ k = position.y; vec3 r = root(); float a = at.w * 6.283, lean = .25 + fract(at.w * 17.) * .55, h = at.z; vec2 d = vec2(cos(a), sin(a));
@@ -80,7 +80,7 @@ function grass(uniforms) {
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 /** One petal along +x from the origin: cupped, with a soft point. */
 function petal(long, wide, cup, lift, color, heart) {
-  const g = new THREE.PlaneGeometry(1, 1, 5, 2), p = g.attributes.position, tint = [], a = new THREE.Color(color), b = new THREE.Color(heart ?? color);
+  const g = new THREE.PlaneGeometry(1, 1, 3, 2), p = g.attributes.position, tint = [], a = new THREE.Color(color), b = new THREE.Color(heart ?? color);
   for (let i = 0; i < p.count; i++) {
     const k = p.getX(i) + 0.5, s = p.getY(i) * 2, w = wide * Math.sin(Math.PI * Math.min(0.12 + k * 0.86, 1)) ** 0.65;
     p.setXYZ(i, long * k, Math.sin(k * Math.PI * 0.6) * lift - k * k * lift * 0.35 + s * s * cup, s * w * 0.5);
@@ -136,7 +136,7 @@ export function garden() {
   group.add(painting.mesh, grass(uniforms), motes(t));
   // Beds of flowers rise towards both edges and leave a clearing between them.
   KINDS.forEach((make, kind) => {
-    const at = [], n = (small ? [70, 50, 70, 44] : [130, 90, 130, 80])[kind];
+    const at = [], n = (small ? [60, 42, 40, 40] : [110, 80, 80, 70])[kind];
     for (let i = 0; i < n; i++) {
       const drift = [0, 2.1, 4, 5.2][kind], z = 3.4 - Math.random() ** 1.2 * 15, x = (Math.random() < 0.5 ? -1 : 1) * (0.16 + 0.95 * Math.random() ** 0.7 + 0.08 * Math.sin(z * 1.3 + drift));
       at.push(x, z, (0.55 + Math.min(Math.abs(x), 1) * 1.1) * rnd(0.75, 1.15), Math.random());
@@ -148,12 +148,12 @@ export function garden() {
     m.frustumCulled = false;
     group.add(m);
   });
-  const frame = leaves(uniforms, [[-1, 0, 3.6, 0, 1.1], [-1, 0.9, 3, -1, 1], [-1, -0.9, 4.2, -0.5, 0.9], [1, 0, 3.8, -0.5, 1.1], [1, 0.8, 2.9, -1.4, 1.1], [1, -1, 4.4, -1, 0.9], [-1, 0.7, -2, -4, 1.5], [1, 0.8, -1.8, -4.5, 1.6]], small ? 2600 : 4200);
+  const frame = leaves(uniforms, [[-1, 0, 3.6, 0, 1.1], [-1, 0.9, 3, -1, 1], [-1, -0.9, 4.2, -0.5, 0.9], [1, 0, 3.8, -0.5, 1.1], [1, 0.8, 2.9, -1.4, 1.1], [1, -1, 4.4, -1, 0.9], [-1, 0.7, -2, -4, 1.5], [1, 0.8, -1.8, -4.5, 1.6]], small ? 1800 : 3000);
   frame.frustumCulled = false;
   group.add(frame);
   return {
-    group,
-    layout(...size) { painting.layout(...size); uniforms.wide.value = Math.max(halfWidth(size[0], 0), 1.9); uniforms.edge.value = Math.min(0.55 + size[0] * 0.4, 1.2); },
+    group, painting,
+    layout(...size) { uniforms.wide.value = Math.max(halfWidth(size[0], 0), 1.9); uniforms.edge.value = Math.min(0.55 + size[0] * 0.4, 1.2); },
     update(time) { t.value = time; },
   };
 }

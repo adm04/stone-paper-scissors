@@ -118,9 +118,8 @@ export function beach() {
   const palms = [[palmShape(6.6, 1.5), -1, 0.1, -1.2], [palmShape(5.4, 1.2), -1, 1.15, -3], [palmShape(6.1, 1.8), 1, 0.35, -2.4]].map(([g, side, inset, z]) => { const m = new THREE.Mesh(g, mat); group.add(m); m.scale.x = -side; return { m, side, inset, z }; });
   group.add(painting.mesh);
   return {
-    group,
+    group, painting,
     layout(...size) {
-      painting.layout(...size);
       const narrow = Math.min(size[0], 1);
       for (const { m, side, inset, z } of palms) { m.position.set(side * (halfWidth(size[0], z) + 0.35 - inset * size[0]), -3, z); m.scale.set(-side * (0.55 + 0.45 * narrow), 1, 1); }
     },

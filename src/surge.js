@@ -58,6 +58,8 @@ function boot() {
   canvas = document.createElement('canvas');
   gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false });
   if (!gl) return;
+  // If the graphics are reset, end what is running; the next surge starts afresh.
+  canvas.addEventListener('webglcontextlost', () => { gl = undefined; for (const s of running) { s.view.remove(); s.done?.(); } running.clear(); });
   const prog = gl.createProgram();
   for (const [type, src] of [[gl.VERTEX_SHADER, 'attribute vec2 v; void main(){ gl_Position = vec4(v, 0., 1.); }'], [gl.FRAGMENT_SHADER, FRAG]]) {
     const s = gl.createShader(type);
@@ -80,6 +82,7 @@ const running = new Set();
 let ticking = false;
 function tick(now) {
   for (const s of running) {
+    if (!gl) break;
     const t = Math.min((now - s.start) / s.ms, 1);
     if (t < 0) continue;
     // Quick off the mark, then drifting to a stop.
