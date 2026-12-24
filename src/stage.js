@@ -4,6 +4,7 @@ import { ACCENTS, clock, elements, glowSprite, opal, opalStudio } from './materi
 import { SCENES, FOV, DEPTH } from './environments.js';
 import { Person } from './people.js';
 import { noise } from './noise.js';
+import { Sheet, Dustbin } from './bin.js';
 import { BEATS } from './rules.js';
 
 export { ACCENTS };
@@ -252,7 +253,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
   scene.add(key);
 
   const bumpy = (amp, f) => (x, y, z) => (noise(x * f + 9, y * f, z * f) - 0.5) * amp;
-  const shapes = { soft: buildHand(0.034), rock: buildHand(0.115, bumpy(0.13, 5)), paper: buildHand(0.095, bumpy(0.07, 7)), crowd: buildHand(0.075) };
+  const shapes = { soft: buildHand(0.029), rock: buildHand(0.115, bumpy(0.13, 5)), paper: buildHand(0.07, bumpy(0.05, 7)), crowd: buildHand(0.075) };
   const element = elements();
 
   const stage = new Group();
@@ -324,7 +325,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
 
   let shake = 0, camX = 0, camY = 0, camZ = 14, zoom = 1, zoomGoal = 1;
   let view = { w: 7, h: 4 }; // world units visible in the free part of the screen
-  let shards = [], people = [], crowd = null;
+  let props = [], shards = [], people = [], crowd = null;
 
   /** Point the camera so the big hand lands where the menu wants it. */
   function aim() {
@@ -482,7 +483,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
   });
 
   const drop = (s) => { s.mesh.removeFromParent(); s.mesh.geometry.dispose(); };
-  const clearShards = () => { shards.forEach(drop); shards = []; };
+  const clearShards = () => { shards.forEach(drop); shards = []; props.forEach((p) => p.dispose()); props = []; };
   function endDab() {
     if (!crowd) return;
     crowd.removeFromParent();
@@ -517,6 +518,120 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
       p.fall = 4;
     }
     shards.push(...pieces);
+  }
+
+  /** Paper's finish: cover the screen, wrap every stone, crush it and throw it in the bin. */
+  async function binIt(winners, losers, fx, alive) {
+    if (calm) { losers.forEach((h) => { h.mesh.visible = h.glow.visible = false; }); return; }
+    const tween = async (ms, step) => {
+      const from = performance.now();
+      for (let t = 0; t < 1;) {
+        t = Math.min((performance.now() - from) / ms, 1);
+        step(t);
+        await wait(16);
+        if (!alive()) return false;
+      }
+      return true;
+    };
+    const ease = (t) => t * t * (3 - 2 * t), box = new THREE.Box3();
+    const tall = innerWidth < innerHeight, side = winners[0].root.getWorldPosition(new Vector3()).x > 0.2 ? 1 : -1;
+    const low = tall ? -1 : 0, mid = new Vector3(0, 0, camZ * 0.3);
+    // Big enough to fill the view from close to the camera.
+    const seenH = 2 * (camZ - mid.z) * Math.tan((FOV * RAD) / 2), W = seenH * camera.aspect * 0.72, H = seenH * 0.74;
+    const jobs = losers.map((hand, i) => {
+      hand.mesh.updateWorldMatrix(true, true);
+      hand.mesh.skeleton.update();
+      hand.mesh.computeBoundingBox();
+      box.copy(hand.mesh.boundingBox).applyMatrix4(hand.mesh.matrixWorld);
+      const at = box.getCenter(new Vector3()), size = box.getSize(new Vector3());
+      const sheet = new Sheet(scene);
+      props.push(sheet);
+      return { hand, sheet, at, r: Math.min(Math.max(size.x, size.y) * 0.6, 1.25), z: i * 0.04, spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, -side).normalize() };
+    });
+
+    // 1. The sheet sweeps in and swallows the screen.
+    fx.sound('whoosh');
+    if (!(await tween(520, (t) => {
+      const k = 1 - (1 - t) ** 3;
+      for (const j of jobs) {
+        j.sheet.mesh.position.set(side * (1 - k) * W * 2.6, camY + low * (1 - k) * H * 0.7, mid.z + j.z);
+        j.sheet.mesh.rotation.set(0, side * (1 - k) * -0.7, side * (1 - k) * 0.5);
+        j.sheet.shape({ w: W, h: H, bend: 0.12 + (1 - k) * 0.9, time: t });
+      }
+      if (t > 0.6) fx.cover(true);
+    }))) return;
+    if (!(await tween(140, (t) => jobs.forEach((j) => j.sheet.shape({ w: W, h: H, bend: 0.12, time: 1 + t * 0.2 }))))) return;
+
+    // 2. It shrinks onto the stone and folds round it, middle first.
+    fx.sound('crumple');
+    if (!(await tween(680, (t) => {
+      const k = ease(t);
+      for (const j of jobs) {
+        j.sheet.mesh.position.set(lerp(0, j.at.x, k), lerp(camY, j.at.y, k), lerp(mid.z + j.z, j.at.z, k));
+        const s = Math.min(k * 1.15, 1);
+        j.sheet.shape({ w: lerp(W, j.r * 1.9, s), h: lerp(H, j.r * 1.9, s), bend: 0.12 + Math.sin(t * Math.PI) * 0.35, wrap: Math.max(t * 1.45 - 0.45, 0), r: j.r * 1.12, crush: t * 0.4, time: t });
+      }
+      if (t > 0.5) fx.cover(false);
+    }))) return;
+
+    // 3. Squeeze, squeeze: the stone is gone inside a paper ball. The bin comes up meanwhile.
+    losers.forEach((h) => { h.mesh.visible = h.glow.visible = false; });
+    fx.sound('crumple');
+    const s = Math.min(view.h * (tall ? 0.15 : 0.2), view.w * 0.17), floor = tall ? -s * 1.1 : -view.h * 0.47;
+    const bin = new Dustbin(scene, winners[0].accent);
+    props.push(bin);
+    bin.root.scale.setScalar(s);
+    const ball = Math.min(s * 0.56, jobs[0].r * 0.72);
+    if (!(await tween(620, (t) => {
+      for (const j of jobs) {
+        const pinch = Math.sin(t * Math.PI * 2) ** 2 * 0.12;
+        j.sheet.mesh.scale.set(1 + pinch, 1 - pinch, 1);
+        j.sheet.shape({ w: 1, h: 1, wrap: 1.2, r: lerp(j.r * 1.12, ball, ease(t)), crush: 0.4 + t * 0.6 });
+        j.sheet.mesh.rotation.z = Math.sin(t * 9) * 0.25;
+      }
+      const rise = 1 - (1 - t) ** 3 * (1 - t * 1.6);
+      bin.root.position.set(0, lerp(floor - view.h * 0.9 - 2 * s, floor, rise), 0.4);
+      bin.open(ease(Math.min(Math.max(t * 2 - 1, 0), 1)));
+    }))) return;
+
+    // 4. Up, over and in, one after the other.
+    fx.sound('toss');
+    const gap = Math.min(130, 700 / jobs.length), flight = 620, total = flight + gap * (jobs.length - 1);
+    const starts = jobs.map((j) => j.sheet.mesh.position.clone()), spinQ = new Quaternion();
+    const landed = new Set();
+    bin.root.updateMatrixWorld(true);
+    const mouth = bin.inside(2.3), bottom = bin.inside(0.55);
+    let bump = 0;
+    if (!(await tween(total, (t) => {
+      jobs.forEach((j, i) => {
+        const f = Math.min(Math.max((t * total - i * gap) / flight, 0), 1), m = j.sheet.mesh;
+        if (!f) return;
+        if (f < 0.78) {
+          const k = f / 0.78, high = Math.min(Math.max(starts[i].y, mouth.y) + s * 1.5, camY + view.h * 0.4 - ball);
+          m.position.lerpVectors(starts[i], mouth, k);
+          // A throw: up to `high`, then down through the mouth of the bin.
+          m.position.y = (1 - k) ** 2 * starts[i].y + 2 * k * (1 - k) * (high * 2 - (starts[i].y + mouth.y) / 2) + k * k * mouth.y;
+        } else m.position.lerpVectors(mouth, bottom, ((f - 0.78) / 0.22) ** 1.4);
+        m.quaternion.copy(spinQ.setFromAxisAngle(j.spin, f * 9));
+        if (f > 0.94 && !landed.has(i)) { landed.add(i); fx.sound('bin'); bump = 1; }
+      });
+      bump *= 0.86;
+      bin.can.rotation.z = Math.sin(t * 40) * 0.07 * bump;
+      bin.can.scale.set(1 + 0.05 * bump, 1 - 0.07 * bump, 1 + 0.05 * bump);
+    }))) return;
+
+    // 5. The lid slams shut and the can rattles.
+    if (!(await tween(170, (t) => bin.open(1 - t * t)))) return;
+    jobs.forEach((j) => { j.sheet.mesh.visible = false; });
+    fx.sound('lid');
+    shake = 0.12;
+    tween(700, (t) => {
+      const k = (1 - t) ** 2;
+      bin.can.rotation.z = Math.sin(t * 34) * 0.1 * k;
+      bin.open(Math.abs(Math.sin(t * 20)) * 0.07 * k);
+      bin.can.position.y = Math.abs(Math.sin(t * 15)) * 0.14 * k;
+    });
+    await wait(260);
   }
 
   const all = (fn) => { for (const [id, h] of hands) fn(h, id); };
@@ -618,7 +733,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
     },
     /**
      * Play out the round's best move. `gains` is id -> players beaten; `fx` supplies the
-     * full-page effects: transform(), cut(), wrap(fromRight, covered) and crack().
+     * full-page effects: transform(), cut(), cover(on), crack() and sound(name).
      */
     async finish(moves, gains, fx, alive) {
       const ids = Object.keys(gains).map(Number).filter((id) => hands.has(id));
@@ -642,13 +757,16 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
         h.sizeGoal = ring ? 1.18 : 1.3;
         h.idle = false;
       });
+      // Paper needs something to wrap, so the losing fist turns to stone as well.
+      if (move === 'paper') losers.forEach((h) => h.cover('rock', element.rock));
+      const changing = move === 'paper' ? [...winners, ...losers] : winners;
       fx.transform();
       // Depth scan: a line of light passes from heel to fingertips, leaving stone, paper or steel behind it.
       const from = performance.now(), length = calm ? 1 : 520;
       for (let t = 0; t < 1;) {
         t = Math.min((performance.now() - from) / length, 1);
         element.scan.value = -0.4 + t * 2.9;
-        winners.forEach((h) => { h.skin.userData.live.uScan.value = element.scan.value; });
+        changing.forEach((h) => { h.skin.userData.live.uScan.value = element.scan.value; });
         await wait(16);
         if (!alive()) return;
       }
@@ -665,7 +783,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
         shake = calm ? 0 : 0.4;
         losers.forEach((h) => smash(h, ring ? 14 : 30));
         fx.crack();
-        await wait(700);
+        await wait(calm ? 300 : 1150); // the glass holds, then falls
       } else if (move === 'scissors') {
         goal(winners, { x: 0.4 }, 14);
         for (let i = 0; i < 2; i++) {
@@ -681,15 +799,9 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
         losers.forEach(slice);
         await wait(250);
       } else {
-        goal(winners, { x: 0.6, y: 0.3, tilt: 6 }, 10);
-        await fx.wrap(!ring && winners[0].side < 0, () => {
-          if (!alive()) return;
-          // Under the sheet, the loser gets wrapped too.
-          losers.forEach((h) => { h.become('paper', element.paper); h.sizeGoal = 0.85; });
-          goal(winners, { x: 0.1, y: 0, tilt: 0 });
-        });
-        if (!alive()) return;
-        goal(losers, { x: -0.8, y: -0.2, tilt: -14, roll: 20 }, 6);
+        losers.forEach((h) => { h.become('rock', element.rock); h.idle = false; });
+        goal(winners, { x: -0.55, y: 0.15, tilt: 8 }, 10);
+        await binIt(winners, losers, fx, alive);
       }
       if (alive()) zoomGoal = 1;
     },

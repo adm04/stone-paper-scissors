@@ -31,7 +31,7 @@ export const clock = { value: 0 };
 const SCAN = '#define SCAN_EDGE(s) (vec3(.75,.92,1.) * (exp(-abs(vRest.x - s) * 26.) * 1.8 + exp(-abs(vRest.x - s) * 7.) * .3))\n';
 
 const OPAL_HEAD = SCAN + /* glsl */`
-uniform float uTime, uShift, uScan, uCharge; uniform vec3 uGlow; varying vec3 vRest;
+uniform float uTime, uShift, uScan, uCharge; uniform vec3 uGlow; varying vec3 vRest; varying float vCrease;
 float hash1(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float vnoise(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
   #define H(o) hash1(i+o)
@@ -51,7 +51,7 @@ export function opal(accent, shift = 0) {
     s.uniforms.uTime = clock;
     s.uniforms.uShift = { value: shift };
     s.uniforms.uGlow = { value: new THREE.Color(accent) };
-    s.vertexShader = `varying vec3 vRest;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+    s.vertexShader = `attribute float crease; varying float vCrease; varying vec3 vRest;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position; vCrease = crease;');
     s.fragmentShader = OPAL_HEAD + s.fragmentShader
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
         if (vRest.x < uScan) discard;
@@ -64,9 +64,11 @@ export function opal(accent, shift = 0) {
         // Fire: small patches that light up at their own angle.
         float vein = vnoise(vRest * vec3(5., 8., 6.) + 3. * swirl);
         float fire = smoothstep(.56, .8, vein) * (.5 + .5 * cos((vein * 3. + oN.x + oN.y * .7 + uTime * .07) * 6.28));
-        diffuseColor.rgb = body * .62;`)
+        float shade = 1. - .62 * vCrease;
+        diffuseColor.rgb = body * .62 * shade;`)
       .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
         totalEmissiveRadiance += uGlow * pow(rim, 2.4) * .95 + body * body * .1 + spectrum(vein * 2.5 + uShift) * fire * .3;
+        totalEmissiveRadiance *= shade;
         float pulse = vRest.x + vnoise(vRest * 6.) * .25 - (uCharge * 3.2 - .6);
         totalEmissiveRadiance += mix(uGlow, vec3(1.), .45) * exp(-pulse * pulse * 26.) * .8 * step(.001, uCharge) + SCAN_EDGE(uScan);`);
   };

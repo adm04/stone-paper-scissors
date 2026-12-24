@@ -1,5 +1,3 @@
-import { paper } from './textures.js';
-
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const rnd = (a, b) => a + Math.random() * (b - a);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -12,7 +10,8 @@ let run = 0;
 export function clearFx() {
   run++;
   root.replaceChildren();
-  document.body.classList.remove('shaken', 'beaten');
+  document.querySelectorAll('.glass').forEach((n) => n.remove());
+  document.body.classList.remove('shaken', 'beaten', 'covered');
 }
 
 function shakePage() {
@@ -131,72 +130,172 @@ export async function cutPage(canvas, color, sfx) {
   setTimeout(() => scene.remove(), 360);
 }
 
-// ---------- Paper: a sheet swallows the page, then gets crumpled up ----------
+// ---------- Stone: the screen is glass, and it breaks ----------
 
-let sheetArt;
-/** `covered` runs while nothing behind the sheet can be seen. */
-export async function wrapPage(fromRight, sfx, covered) {
-  if (calm) return covered();
-  const at = run, w = innerWidth, h = innerHeight, m = Math.min(w, h);
-  sheetArt ??= paper(1200, 900).toDataURL('image/jpeg', 0.85);
-  const holder = el('sheet-wrap'), sheet = el('sheet', holder);
-  sheet.style.backgroundImage = `url(${sheetArt})`;
-  const s = fromRight ? 1 : -1;
-  sfx.whoosh();
-  holder.animate([
-    { transform: `translateX(${s * 115}%) rotate(${s * 14}deg) skewY(${s * 9}deg)` },
-    { transform: `translateX(${s * -2}%) rotate(${s * -1.5}deg)`, offset: 0.8 },
-    { transform: 'none' },
-  ], { duration: 480, easing: 'cubic-bezier(.3,.1,.2,1)', fill: 'both' });
-  await wait(500);
-  if (at !== run) return;
-  covered();
-  await wait(160);
-  if (at !== run) return;
-  sfx.crumple();
-  // Same number of corners all the way, so the outline can shrink smoothly from page to ball.
-  const n = 28, bw = w * 1.1, bh = h * 1.1;
-  const outline = (f) => poly(Array.from({ length: n }, (_, i) => {
-    const a = (i / n) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a);
-    const edge = Math.min(bw / 2 / Math.abs(c || 1e-6), bh / 2 / Math.abs(q || 1e-6));
-    const r = edge + (m * 0.17 - edge) * f;
-    const j = f ? rnd(1 - 0.22 * f, 1.06) : 1;
-    return [bw / 2 + c * r * j, bh / 2 + q * r * j];
+/** Cut the page into panes around the point of impact: small and sharp near it, long further out. */
+function panes(x, y, w, h) {
+  const reach = Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) * 1.08;
+  const n = 15, rings = [0, 0.035, 0.085, 0.17, 0.3, 0.5, 0.75, 1];
+  const turn = Array.from({ length: n }, (_, i) => ((i + rnd(-0.32, 0.32)) / n) * Math.PI * 2);
+  const grid = rings.map((r, j) => turn.map((a) => {
+    const d = r * reach * (j && j < 7 ? rnd(0.8, 1.2) : 1), b = a + (j ? rnd(-0.07, 0.07) : 0);
+    return [x + Math.cos(b) * d, y + Math.sin(b) * d];
   }));
-  sheet.animate([0, 0.3, 0.55, 0.8, 1].map((f, i) => ({ clipPath: outline(f), transform: `rotate(${[0, -7, 11, -16, 22][i] * s}deg) scale(${[1, 1, 1, 1, 0.95][i]})`, backgroundSize: `${[100, 88, 70, 52, 40][i]}%` })),
-    { duration: 620, easing: 'ease-in-out', fill: 'both' });
-  await wait(700);
-  if (at !== run) return;
-  holder.animate([
-    { transform: 'none' },
-    { transform: `translate(${s * 7}vw, -20vh) rotate(${s * 50}deg) scale(1.15)`, offset: 0.35, easing: 'ease-in' },
-    { transform: `translate(${s * 75}vw, 85vh) rotate(${s * 420}deg) scale(.7)` },
-  ], { duration: 620, fill: 'both', easing: 'ease-out' });
-  setTimeout(() => holder.remove(), 640);
+  const out = [];
+  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < n; i++) {
+    const k = (i + 1) % n, a = grid[j][i], b = grid[j][k], c = grid[j + 1][k], d = grid[j + 1][i];
+    if (!j) out.push([a, c, d]);
+    else if (Math.random() < 0.55) out.push(...(Math.random() < 0.5 ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]]));
+    else out.push([a, b, c, d]);
+  }
+  return out.map((points) => {
+    const c = points.reduce((s, p) => [s[0] + p[0] / points.length, s[1] + p[1] / points.length], [0, 0]);
+    const far = Math.hypot(c[0] - x, c[1] - y), tilt = rnd(0, 6.28);
+    return {
+      points, c, far, tilt,
+      edges: points.map(() => ({ light: Math.random() < 0.3 ? rnd(0.75, 1) : rnd(0.08, 0.5), size: rnd(0.4, 1.5), bow: rnd(-0.03, 0.03) * Math.min(far, 200) })),
+      // Each pane has settled at its own angle, so it bends the picture and catches the light its own way.
+      dx: Math.cos(tilt) * rnd(5, 24), dy: Math.sin(tilt) * rnd(5, 24), shine: Math.random() ** 2 * 0.5,
+      hue: Math.random() < 0.3 ? (Math.random() < 0.5 ? '150,235,255' : '255,190,240') : '255,255,255',
+      vx: ((c[0] - x) / (far + 60)) * rnd(60, 330), vy: ((c[1] - y) / (far + 60)) * rnd(60, 260) - rnd(0, 160),
+      spin: rnd(-3.4, 3.4), flip: rnd(2, 7), wait: rnd(0, 0.2) + (far / reach) * 0.28,
+    };
+  });
 }
 
-// ---------- Stone: crack the screen ----------
-
-export function crackPage(x, y) {
+/** `canvas` is the 3D picture behind the glass; `sfx` supplies crack(), tick() and shatter(). */
+export function breakGlass(canvas, x, y, sfx) {
   if (calm) return;
-  const w = innerWidth, h = innerHeight, reach = Math.hypot(w, h) * 0.75;
-  const rays = Array.from({ length: 13 }, (_, i) => {
-    const a0 = (i / 13) * Math.PI * 2 + rnd(-0.18, 0.18), pts = [[x, y]];
-    for (let j = 1; j <= 7; j++) {
-      const r = reach * (j / 7) ** 1.5, a = a0 + rnd(-0.1, 0.1);
-      pts.push([x + Math.cos(a) * r, y + Math.sin(a) * r]);
-    }
-    return pts;
+  const at = run, w = innerWidth, h = innerHeight, k = Math.min(devicePixelRatio || 1, 1.5);
+  const glass = panes(x, y, w, h);
+  // The bent picture sits under the buttons and scores; the cracks run over everything.
+  const layer = (parent, before) => {
+    const c = document.createElement('canvas');
+    c.className = 'glass';
+    c.width = w * k;
+    c.height = h * k;
+    parent.insertBefore(c, before);
+    const g = c.getContext('2d');
+    g.scale(k, k);
+    return [c, g];
+  };
+  const [lens, under] = layer(document.body, canvas.nextSibling), [front, over] = layer(root, null);
+  const shot = document.createElement('canvas'), q = Math.min(1, 1100 / Math.max(canvas.width, canvas.height));
+  shot.width = canvas.width * q;
+  shot.height = canvas.height * q;
+  const copy = shot.getContext('2d'), sx = w / shot.width, sy = h / shot.height;
+  const trace = (g, ps) => { g.beginPath(); ps.forEach(([a, b], i) => (i ? g.lineTo(a, b) : g.moveTo(a, b))); g.closePath(); };
+  const picture = (g, s, zoom) => {
+    const fill = g.createPattern(shot, 'repeat');
+    fill.setTransform(new DOMMatrix([sx * zoom, 0, 0, sy * zoom, s.c[0] * (1 - zoom) + s.dx, s.c[1] * (1 - zoom) + s.dy]));
+    g.fillStyle = fill;
+    g.fill();
+  };
+  const sheen = (g, s, power) => {
+    const r = 30 + s.far * 0.25, a = Math.cos(s.tilt) * r, b = Math.sin(s.tilt) * r;
+    const l = g.createLinearGradient(s.c[0] - a, s.c[1] - b, s.c[0] + a, s.c[1] + b);
+    l.addColorStop(0, `rgba(${s.hue},${s.shine * power})`);
+    l.addColorStop(0.55, `rgba(${s.hue},${s.shine * power * 0.25})`);
+    l.addColorStop(0.56, `rgba(${s.hue},0)`);
+    g.fillStyle = l;
+    g.fill();
+  };
+  /** The broken edges: dark on one side for depth, bright on the other. No two are equally clear. */
+  const rim = (g, s, width) => {
+    g.lineCap = 'round';
+    s.points.forEach((p, i) => {
+      const n = s.points[(i + 1) % s.points.length], e = s.edges[i];
+      const line = (o, style, size) => {
+        g.beginPath();
+        g.moveTo(p[0] + o, p[1] + o);
+        g.quadraticCurveTo((p[0] + n[0]) / 2 + e.bow + o, (p[1] + n[1]) / 2 - e.bow + o, n[0] + o, n[1] + o);
+        g.strokeStyle = style;
+        g.lineWidth = size * width;
+        g.stroke();
+      };
+      line(1.3, `rgba(0,10,18,${0.6 * e.light})`, e.size * 2.2);
+      line(0, `rgba(${s.hue},${0.22 * e.light})`, e.size * 4.5);
+      line(-0.4, `rgba(255,255,255,${e.light})`, e.size);
+    });
+  };
+  const crumbs = Array.from({ length: 70 }, () => {
+    const a = rnd(0, 6.28), v = rnd(80, 620);
+    return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 180, r: rnd(1.2, 5), a, s: rnd(-12, 12) };
   });
-  const line = (ps) => `M${ps.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L')}`;
-  let web = '';
-  for (const k of [2, 3, 4]) rays.forEach((ray, i) => { if (Math.random() < 0.75) web += line([ray[k], rays[(i + 1) % rays.length][k]]); });
-  const box = el('cracks');
-  box.innerHTML = `<svg width="${w}" height="${h}"><g><path class="dark" pathLength="1" d="${rays.map(line).join('')}"/><path class="light" pathLength="1" d="${rays.map(line).join('')}"/><path class="thin" d="${web}"/></g></svg>`;
+
   el('flash');
   shakePage();
-  box.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: 1900, fill: 'both' });
-  setTimeout(() => box.remove(), 1950);
+  sfx.crack();
+  const HOLD = 0.92, FALL = 1.35, full = Math.hypot(w, h) * 1.1;
+  const begun = performance.now();
+  let broken = false, ticks = 0, last = 0;
+  const end = () => { lens.remove(); front.remove(); };
+  const frame = (now) => {
+    if (at !== run) return end();
+    const t = Math.max((now - begun) / 1000, 0), dt = Math.min(t - last, 0.05);
+    last = t;
+    over.clearRect(0, 0, w, h);
+    if (t < HOLD) {
+      // The cracks race outwards in three jumps, creaking in between.
+      const jump = [[0, 0.24], [0.26, 0.55], [0.6, 1.02]].filter(([from]) => t >= from);
+      const [from, to] = jump.at(-1), before = jump.length > 1 ? jump.at(-2)[1] : 0;
+      if (jump.length > ticks) { ticks = jump.length; if (ticks > 1) sfx.tick(); }
+      const grown = full * (before + (to - before) * (1 - (1 - Math.min((t - from) / 0.13, 1)) ** 3));
+      copy.drawImage(canvas, 0, 0, shot.width, shot.height);
+      under.clearRect(0, 0, w, h);
+      for (const s of glass) {
+        if (s.far > grown) continue;
+        trace(under, s.points);
+        picture(under, s, 1.05);
+        trace(over, s.points);
+        sheen(over, s, 1);
+        rim(over, s, s.far < 60 ? 0.8 : 1.15);
+      }
+      // Crushed white where it was hit.
+      const hit = over.createRadialGradient(x, y, 0, x, y, 74);
+      hit.addColorStop(0, 'rgba(255,255,255,.75)');
+      hit.addColorStop(0.25, 'rgba(225,245,255,.32)');
+      hit.addColorStop(1, 'rgba(225,245,255,0)');
+      over.fillStyle = hit;
+      over.fillRect(x - 74, y - 74, 148, 148);
+    } else {
+      if (!broken) { broken = true; lens.remove(); sfx.shatter(); }
+      const f = t - HOLD;
+      for (const s of glass) {
+        const a = Math.max(f - s.wait, 0), fall = a * a * 1500;
+        const px = s.vx * a, py = s.vy * a + fall;
+        if (s.c[1] + py > h + 260) continue;
+        const turn = s.spin * a, flat = Math.cos(s.flip * a * 0.8);
+        over.save();
+        over.translate(s.c[0] + px, s.c[1] + py);
+        over.rotate(turn);
+        over.scale(Math.sign(flat || 1) * Math.max(Math.abs(flat), 0.06), 1);
+        over.translate(-s.c[0], -s.c[1]);
+        trace(over, s.points);
+        over.globalAlpha = Math.min(1, Math.max(0, 1.25 - a * 0.7)) * (a ? 0.8 : 1);
+        picture(over, s, 1.05);
+        // It flashes as it turns through the light.
+        sheen(over, { ...s, shine: Math.min(s.shine + Math.max(1 - Math.abs(flat - 0.55) * 3.5, 0) * 0.7, 0.9) }, 1);
+        rim(over, s, 1.1);
+        over.restore();
+      }
+    }
+    over.fillStyle = '#eafaff';
+    for (const c of crumbs) {
+      c.vy += 1300 * dt;
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      c.a += c.s * dt;
+      over.globalAlpha = 0.9;
+      over.beginPath();
+      for (let i = 0; i < 3; i++) over.lineTo(c.x + Math.cos(c.a + i * 2.3) * c.r, c.y + Math.sin(c.a + i * 2.3) * c.r);
+      over.fill();
+    }
+    over.globalAlpha = 1;
+    if (t < HOLD + FALL) requestAnimationFrame(frame);
+    else end();
+  };
+  requestAnimationFrame(frame);
 }
 
 // ---------- Afterwards ----------

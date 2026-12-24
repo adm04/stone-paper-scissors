@@ -4,7 +4,7 @@ import './style.css';
 import { MOVES, LABEL, VERB, BEATS, commitment, randomId } from './rules.js';
 import { Room, MAX_PLAYERS } from './room.js';
 import { hostRoom, joinRoom, localSeat, addBot, cleanCode } from './net.js';
-import { cutPage, wrapPage, crackPage, celebrate, mourn, clearFx } from './fx.js';
+import { cutPage, breakGlass, celebrate, mourn, clearFx } from './fx.js';
 import { surge, wave } from './surge.js';
 import { createHome } from './home.js';
 import { sfx, isMuted, toggleMute } from './sound.js';
@@ -276,8 +276,9 @@ async function onResult(m) {
   await stage?.finish(moves, m.gains, {
     transform: sfx.transform,
     cut: () => cutPage($('stage'), accents[ids.find((id) => moves[id] === BEATS.scissors)] ?? '#8dfcc8', sfx),
-    wrap: (fromRight, covered) => wrapPage(fromRight, sfx, covered),
-    crack: () => { sfx.smash(); crackPage(innerWidth / 2, layout.cy); },
+    cover: (on) => document.body.classList.toggle('covered', on),
+    sound: (name) => sfx[name](),
+    crack: () => { sfx.smash(); breakGlass($('stage'), innerWidth / 2, layout.cy, sfx); },
   }, alive);
   if (!alive()) return;
 

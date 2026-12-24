@@ -6,13 +6,13 @@ import { BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute, Vector3 
 const RAD = Math.PI / 180;
 const X = (deg) => new Vector3(Math.cos(deg * RAD), Math.sin(deg * RAD), 0);
 
-/** Digits as modelled: fanned out so that neighbours never fuse. Thumb first. */
+/** Digits as modelled: narrower than the gap between knuckles, plump at the tip and fanned out, so neighbours never fuse. Thumb first. */
 export const DIGITS = [
-  { base: new Vector3(0.24, 0.3, -0.08), dir: new Vector3(0.5, 0.86, -0.08).normalize(), len: [0.36, 0.3, 0.2], r: [0.2, 0.165] },
-  { base: new Vector3(0.82, 0.345, 0), dir: X(13), len: [0.44, 0.27, 0.2], r: [0.158, 0.142] },
-  { base: new Vector3(0.87, 0.115, 0.02), dir: X(4), len: [0.48, 0.3, 0.21], r: [0.162, 0.146] },
-  { base: new Vector3(0.85, -0.12, 0.01), dir: X(-5), len: [0.45, 0.28, 0.2], r: [0.158, 0.142] },
-  { base: new Vector3(0.78, -0.345, -0.01), dir: X(-15), len: [0.36, 0.23, 0.17], r: [0.145, 0.128] },
+  { base: new Vector3(0.24, 0.32, -0.08), dir: new Vector3(0.5, 0.86, -0.08).normalize(), len: [0.36, 0.3, 0.2], r: [0.185, 0.165] },
+  { base: new Vector3(0.82, 0.4, 0), dir: X(19), len: [0.46, 0.28, 0.21], r: [0.126, 0.158] },
+  { base: new Vector3(0.88, 0.135, 0.02), dir: X(6), len: [0.5, 0.31, 0.22], r: [0.13, 0.163] },
+  { base: new Vector3(0.86, -0.135, 0.01), dir: X(-7), len: [0.47, 0.29, 0.21], r: [0.127, 0.158] },
+  { base: new Vector3(0.78, -0.395, -0.01), dir: X(-21), len: [0.38, 0.24, 0.18], r: [0.116, 0.143] },
 ];
 
 const smin = (a, b, k) => {
@@ -23,7 +23,7 @@ function palm(x, y, z) {
   // A pillow: flat-ish, very round at the corners and narrower at the heel.
   const wide = 0.84 + 0.2 * Math.min(Math.max(x, 0), 1);
   const qx = Math.abs(x - 0.49) - 0.13, qy = Math.abs(y + 0.01) / wide - 0.13;
-  const pad = Math.hypot(Math.max(qx, 0), Math.max(qy, 0), z * 1.32) + Math.min(Math.max(qx, qy), 0) - 0.355;
+  const pad = Math.hypot(Math.max(qx, 0), Math.max(qy, 0), z * 1.32) - 0.36 - 0.05 * Math.max(1 - (x - 0.49) ** 2 * 6 - y * y * 6, 0) ** 2;
   const mound = Math.hypot(x - 0.33, y - 0.2, z + 0.12) - 0.25, heel = Math.hypot(x - 0.34, y + 0.2, z + 0.1) - 0.22;
   return smin(smin(pad, mound, 0.18), heel, 0.18);
 }
@@ -36,7 +36,7 @@ function digit(d, x, y, z) {
 function field(x, y, z) {
   const p = palm(x, y, z);
   let f = Infinity;
-  DIGITS.forEach((d, i) => { f = smin(f, smin(digit(d, x, y, z), p, i ? 0.1 : 0.24), 0.035); });
+  DIGITS.forEach((d, i) => { f = smin(f, smin(digit(d, x, y, z), p, i ? 0.07 : 0.2), 0.012); });
   return f;
 }
 function gradient(x, y, z, e = 0.004) {
@@ -48,7 +48,7 @@ function gradient(x, y, z, e = 0.004) {
 }
 
 /** Bone 0 is the palm; digit d, joint j is bone 1 + d * 3 + j. Each vertex follows the palm and one digit. */
-function weights(x, y, z) {
+function weights(x, y, z, n) {
   let best = 0, near = Infinity;
   DIGITS.forEach((d, i) => { const v = digit(d, x, y, z); if (v < near) { near = v; best = i; } });
   const d = DIGITS[best];
@@ -58,7 +58,10 @@ function weights(x, y, z) {
   const j1 = step(best ? -0.02 : -0.16, best ? 0.2 : 0.22, s) * own;
   const j2 = step(d.len[0] - 0.11, d.len[0] + 0.11, s), j3 = step(d.len[0] + d.len[1] - 0.09, d.len[0] + d.len[1] + 0.09, s);
   const b = 1 + best * 3;
-  return { index: [0, b, b + 1, b + 2], weight: [1 - j1, j1 * (1 - j2), j1 * j2 * (1 - j3), j1 * j2 * j3] };
+  // How squarely this point faces the finger next door: shaded, it keeps the fingers apart when they curl.
+  const side = n.y * d.dir.x - n.x * d.dir.y, faces = best ? (side > 0 ? best > 1 : best < 4) : true;
+  const crease = faces ? step(0.5, 0.98, Math.abs(side)) * own * step(-0.05, 0.12, s) : 0;
+  return { crease, index: [0, b, b + 1, b + 2], weight: [1 - j1, j1 * (1 - j2), j1 * j2 * (1 - j3), j1 * j2 * j3] };
 }
 
 /**
@@ -73,7 +76,7 @@ export function buildHand(cell, rough) {
   for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) f[at(i, j, k)] = field(min[0] + i * cell, min[1] + j * cell, min[2] + k * cell);
 
   const id = new Int32Array(f.length).fill(-1);
-  const position = [], normal = [], uv = [], skinIndex = [], skinWeight = [], index = [];
+  const position = [], normal = [], uv = [], skinIndex = [], skinWeight = [], crease = [], index = [];
   const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((c) => [c & 1, (c >> 1) & 1, c >> 2]);
   const edges = [];
   for (let a = 0; a < 8; a++) for (const bit of [1, 2, 4]) if (!(a & bit)) edges.push([a, a | bit]);
@@ -93,7 +96,7 @@ export function buildHand(cell, rough) {
     const off = field(x, y, z);
     x -= g.x * off; y -= g.y * off; z -= g.z * off;
     g = gradient(x, y, z);
-    const w = weights(x, y, z);
+    const w = weights(x, y, z, g);
     const push = rough ? rough(x, y, z) : 0;
     id[at(i, j, k)] = position.length / 3;
     position.push(x + g.x * push, y + g.y * push, z + g.z * push);
@@ -101,6 +104,7 @@ export function buildHand(cell, rough) {
     uv.push(x * 0.5, y * 0.5 + z * 0.35);
     skinIndex.push(...w.index);
     skinWeight.push(...w.weight);
+    crease.push(w.crease);
   }
   // One quad per grid edge that crosses the surface.
   const quad = (a, b, c, d, flip) => (flip ? index.push(a, c, b, a, d, c) : index.push(a, b, c, a, c, d));
@@ -116,6 +120,7 @@ export function buildHand(cell, rough) {
   geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   geo.setAttribute('skinIndex', new Uint16BufferAttribute(skinIndex, 4));
   geo.setAttribute('skinWeight', new Float32BufferAttribute(skinWeight, 4));
+  geo.setAttribute('crease', new Float32BufferAttribute(crease, 1));
   geo.setIndex(index);
   return geo;
 }

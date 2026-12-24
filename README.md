@@ -4,7 +4,7 @@ Stone paper scissors for 2 to 10 friends, with soft opal hands in Three.js. One 
 
 - **Two players:** a face-off, one point per win.
 - **Three to ten:** hands in a circle, one point for every player you beat. Each round has a 20 second timer, and a tie for first plays on.
-- **Finishing moves:** scissors slice the whole page, paper swallows it and gets crumpled up, stone shatters the other hand.
+- **Finishing moves:** scissors slice the whole page, paper swallows it, wraps up the stone and goes in the dustbin, stone shatters the other hand and the screen with it.
 - **Home:** swipe between the cards, tap one to open it. The ring of dots shows which card you're on.
 - **Backgrounds:** Cave, Garden and Crowd. Each player picks their own.
 
@@ -48,5 +48,6 @@ The page must be served over HTTPS (Vercel does this) or from `localhost`.
 - `src/handshape.js`, `src/materials.js`: the hand model and its opal, stone, paper and steel looks
 - `src/environments.js`: the three backgrounds
 - `src/people.js`: the dabbing figures
+- `src/bin.js`: the wrapping paper and the dustbin
 - `src/fx.js`: full-page finishing moves
 - `src/surge.js`: the fluid, power-up and scan light effects
