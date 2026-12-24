@@ -10,6 +10,7 @@ import { pourMetal } from './metal.js';
 import { pourLight } from './flow.js';
 import { createLoader } from './loader.js';
 import { createHome } from './home.js';
+import { report } from './board.js';
 import { sfx, isMuted, toggleMute } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -162,7 +163,7 @@ function refresh() {
   const secs = g.endsAt ? ` · ${Math.max(0, Math.ceil((g.endsAt - Date.now()) / 1000))}s` : '';
   if (!g.connected) prompt('Connection lost. Getting you back in…');
   else if (over) prompt(host ? 'Good game' : `Good game. Waiting for ${player(0)?.name ?? 'the host'} to play again`);
-  else if (g.phase === 'intro') prompt(isGroup() ? 'Everyone dab!' : `${player(g.me).name} vs ${op.name}`);
+  else if (g.phase === 'intro') prompt(isGroup() ? 'Shake on it!' : `${player(g.me).name} vs ${op.name}`);
   else if (g.phase !== 'pick') prompt(g.mine ? 'Everyone is in…' : 'Round in progress. You join the next one');
   else if (here.length < 2) prompt(`${isGroup() ? 'Everyone' : op?.name} lost connection. Waiting for them to come back…`);
   else if (g.mine) prompt(isGroup() ? `Locked in. ${here.filter((p) => p.locked).length} of ${here.length} ready${secs}` : `Locked in. Waiting for ${op.name}…`);
@@ -208,7 +209,9 @@ function onState(m) {
     if (g.phase === 'intro') intro(jump);
     if (g.phase === 'over') {
       const best = [...g.players].sort((a, b) => b.score - a.score)[0];
-      const won = best.id === g.me;
+      const won = best.id === g.me, me = player(g.me);
+      // Matches against the computer have no room code and don't count.
+      if (g.code && me && m.match) report({ match: m.match, name: me.name, won, points: me.score });
       shout(won ? 'You win the match!' : `${best.name} wins the match`, won ? 'win' : '', true);
       won ? celebrate(180) : mourn();
       requestAnimationFrame(() => surge($('rematch'), 'scan'));
@@ -378,8 +381,16 @@ function setInvite(code) {
 }
 const chosenTarget = () => Number(document.querySelector('[name=target]:checked').value);
 
+/** Matches with friends go on the leaderboard, so they need a real name. */
+function named() {
+  if ($('name').value.trim()) return true;
+  toast('Enter your name first. It goes on the leaderboard.');
+  $('name').focus();
+  return false;
+}
 function join(code) {
   if (code.length !== 5) return toast('Room codes have 5 characters.');
+  if (!named()) return;
   const h = start();
   if (!h) return;
   $('lobbyStatus').textContent = `Connecting to room ${code}…`;
@@ -388,6 +399,7 @@ function join(code) {
   g.link = joinRoom(code, h);
 }
 function create() {
+  if (!named()) return;
   const h = start();
   if (!h) return;
   const game = g;

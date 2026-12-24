@@ -4,7 +4,7 @@ import { ACCENTS, clock, elements, glowSprite, opal, opalStudio } from './materi
 import { SCENES, FOV, DEPTH } from './environments.js';
 import { quality } from './quality.js';
 import { Painting } from './scenes/painting.js';
-import { Person } from './people.js';
+import { Clasp } from './clasp.js';
 import { noise } from './noise.js';
 import { Sheet, Dustbin } from './bin.js';
 import { Warp, ARRIVE } from './warp.js';
@@ -187,11 +187,11 @@ class Hand {
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(...t);
     }
-    const mat = this.skin.clone();
-    mat.userData = this.skin.userData;
-    mat.onBeforeCompile = this.skin.onBeforeCompile;
-    mat.customProgramCacheKey = this.skin.customProgramCacheKey;
-    mat.side = THREE.DoubleSide;
+    // Made once per hand: a new one each round would build its shader again.
+    if (!this.broken) {
+      const { userData, onBeforeCompile, customProgramCacheKey } = this.skin;
+      this.broken = Object.assign(this.skin.clone(), { userData, onBeforeCompile, customProgramCacheKey, side: THREE.DoubleSide });
+    }
     mesh.visible = this.glow.visible = false;
     return [...groups].map(([key, tris]) => {
       const local = new Map(), pos = [], index = [], c = new Vector3();
@@ -205,7 +205,7 @@ class Hand {
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setIndex(index);
       g.computeVertexNormals();
-      const m = new THREE.Mesh(g, mat);
+      const m = new THREE.Mesh(g, this.broken);
       m.position.copy(c);
       scene.add(m);
       return { key, mesh: m, age: 0, vel: new Vector3(), spin: new Vector3(), fall: 9 };
@@ -216,6 +216,7 @@ class Hand {
     this.slot.removeFromParent();
     this.mesh.skeleton.dispose();
     this.skin.dispose();
+    this.broken?.dispose();
     this.glow.material.dispose();
   }
 }
@@ -245,6 +246,7 @@ function freeze(hand, pose) {
  */
 export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep = () => {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.level < 2, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  if (import.meta.env.VITE_DEBUG) window.__renderer = renderer; // for test scripts; left out of real builds
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.setClearColor('#000000', 0);
@@ -362,7 +364,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
   let view = { w: 7, h: 4 }; // world units visible in the free part of the screen
   let sized = '';
   const warp = new Warp();
-  let props = [], shards = [], people = [], crowd = null;
+  let props = [], shards = [], clasps = [];
 
   /** Point the camera so the big hand lands where the menu wants it. */
   function aim() {
@@ -511,7 +513,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
       hero.update(dt, time);
       hero.slot.rotation.y = calm ? 0 : Math.sin(time * 0.5) * 0.35;
     } else for (const hand of hands.values()) hand.update(dt, time);
-    for (const p of people) p.update(dt);
+    for (const c of clasps) c.update(dt, time);
     shards = shards.filter((s) => {
       s.age += dt;
       s.vel.y -= s.fall * dt;
@@ -552,11 +554,9 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
   const drop = (s) => { s.mesh.removeFromParent(); s.mesh.geometry.dispose(); };
   const clearShards = () => { shards.forEach(drop); shards = []; props.forEach((p) => p.dispose()); props = []; };
   function endDab() {
-    if (!crowd) return;
-    crowd.removeFromParent();
-    crowd.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
-    crowd = null;
-    people = [];
+    if (!clasps.length) return;
+    clasps.forEach((c) => c.dispose());
+    clasps = [];
     for (const h of hands.values()) h.slot.visible = true;
   }
   /** Smash a hand to bits, flung away from its base. */
@@ -705,7 +705,6 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
   return {
     images,
     get scene() { return envName; },
-    get memory() { return { ...renderer.info.memory, programs: renderer.info.programs.length, level: quality.level }; },
     setScene: showScene,
     scan: () => depthScan(false),
     /** 'hero' shows one big hand for the menus, 'game' the players' hands. */
@@ -777,43 +776,42 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
       beat(3);
       await wait(520);
     },
-    /** Everyone playing pops up and dabs, twice. `beat(i)` fires on each dab. */
+    /** Everyone finds a partner: a slap, then a grip. `beat(i)` fires on each. */
     async dab(ids, beat, alive) {
       endDab();
-      crowd = new Group();
-      scene.add(crowd);
-      const cols = Math.min(ids.length, view.w > view.h * 1.3 ? 5 : ids.length === 4 ? 2 : 3), rows = Math.ceil(ids.length / cols);
-      const scale = Math.min(view.w / (cols * 2.75), view.h / (rows * 3.4), 1.3);
-      crowd.scale.setScalar(scale);
-      people = ids.map((id, i) => {
-        const row = Math.floor(i / cols), inRow = Math.min(cols, ids.length - row * cols), col = i % cols;
-        const p = new Person(crowd, ACCENTS[id % ACCENTS.length], id * 0.137);
-        p.root.position.x = (col - (inRow - 1) / 2) * 2.75;
-        const halo = glowSprite(ACCENTS[id % ACCENTS.length], 5, 0.3);
-        halo.position.set(0, 0.5, -1.2);
-        p.root.add(halo);
-        p.up = ((rows - 1) / 2 - row) * 3.4 - 0.2;
-        p.y = p.up - 9;
-        p.lead = col < inRow / 2 ? 1 : -1; // both halves dab towards the middle first
-        return p;
+      const pairs = [];
+      for (let i = 0; i < ids.length; i += 2) pairs.push(ids.slice(i, i + 2));
+      if (ids.length > 2 && ids.length % 2) pairs.at(-2).push(...pairs.pop());
+      const n = pairs.length, cols = view.w > view.h * 1.3 ? Math.min(n, 3) : n > 2 ? 2 : 1, rows = Math.ceil(n / cols);
+      const size = Math.min(view.w / (cols * 3.3), view.h / (rows * 3.3), 1.3);
+      clasps = pairs.map((pair, i) => {
+        const row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols), cell = new Group();
+        const c = new Clasp(cell, pair.map((id) => new Hand(shapes, cell, id)), ACCENTS[pair[0] % ACCENTS.length]);
+        cell.scale.setScalar(size);
+        cell.position.set(((i % cols) - (inRow - 1) / 2) * 3.3 * size, ((rows - 1) / 2 - row) * 3.3 * size, 0);
+        scene.add(cell);
+        return c;
       });
       for (const h of hands.values()) h.slot.visible = false;
-      const step = async (ms, which, dir, speed) => {
+      const go = async (ms, apart, stiff) => {
         await wait(ms);
-        if (!alive()) return false;
-        people.forEach((p) => p.pose(which, p.lead * dir, speed));
-        return true;
+        if (alive()) clasps.forEach((c) => c.go(apart, stiff));
+        return alive();
       };
-      if (!(await step(620, 'wind', 1, 14))) return;
-      if (!(await step(260, 'dab', 1, 26))) return;
-      beat(0);
-      shake = calm ? 0 : 0.12;
-      if (!(await step(720, 'wind', -1, 16))) return;
-      if (!(await step(220, 'dab', -1, 26))) return;
-      beat(1);
-      shake = calm ? 0 : 0.18;
-      await wait(800);
-      if (alive()) people.forEach((p) => { p.up -= 12; });
+      const hit = async (i) => {
+        await wait(130);
+        if (!alive()) return;
+        clasps.forEach((c) => c.hit(i));
+        beat(i);
+        shake = calm ? 0 : 0.12 + i * 0.08;
+        if (i && n === 1) zoomGoal = 1.3;
+      };
+      if (!(await go(0, 1.7, 70))) return;
+      if (!(await go(620, -0.3, 420))) return;
+      await hit(0);
+      if (!(await go(160, 1.5, 110))) return;
+      if (!(await go(520, -0.3, 480))) return;
+      await hit(1);
     },
     /**
      * Play out the round's best move. `gains` is id -> players beaten; `fx` supplies the

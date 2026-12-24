@@ -67,7 +67,7 @@ export function createHome({ aim }) {
   const index = () => ((Math.round(goal) % N) + N) % N;
 
   function measure() {
-    const w = innerWidth, h = innerHeight;
+    const w = innerWidth, h = innerHeight - (innerHeight >= 600 ? 24 : 0); // room for the credit line, hidden on short screens
     const top = h < 480 ? 50 : 60, gap = clamp(h * 0.028, 8, 30), wide = Math.min(w - 32, 440);
     // What is left for the ring and the cards once the whole list has its place below them.
     const LIST = 218, room = h - top - gap - 30 - LIST - 16;
@@ -239,7 +239,7 @@ export function createHome({ aim }) {
   // ---------- Touch, mouse and keys ----------
   home.addEventListener('pointerdown', (e) => {
     dragged = false;
-    if (e.button || ((openGoal || box.fits) && e.target.closest('.panel, .head'))) return;
+    if (e.button || (e.target.closest('.trophy') || ((openGoal || box.fits) && e.target.closest('.panel, .head')))) return;
     drag = { x: e.clientX, y: e.clientY, at, side: false, seen: [[e.timeStamp, e.clientX]] };
   });
   addEventListener('pointermove', (e) => {
@@ -268,6 +268,7 @@ export function createHome({ aim }) {
   addEventListener('pointercancel', release);
   home.addEventListener('click', (e) => {
     if (dragged) { dragged = false; e.preventDefault(); e.stopPropagation(); return; }
+    if (e.target.closest('.trophy')) return;
     if (e.target.closest('.back')) return setOpen(false);
     const card = e.target.closest('.mode');
     if (card) {
@@ -294,7 +295,7 @@ export function createHome({ aim }) {
     go((index() + (by > 0 ? 1 : N - 1)) % N);
   }, { passive: true });
   addEventListener('keydown', (e) => {
-    if (document.body.dataset.screen !== 'home' || (e.target.matches('input') && e.key !== 'Escape')) return;
+    if (document.body.dataset.screen !== 'home' || document.querySelector('dialog[open]') || (e.target.matches('input') && e.key !== 'Escape')) return;
     if (e.key === 'Escape') setOpen(false);
     if (openGoal || !/^Arrow(Left|Right)$/.test(e.key)) return;
     go((index() + (e.key === 'ArrowRight' ? 1 : N - 1)) % N);

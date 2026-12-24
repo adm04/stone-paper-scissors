@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { FOV, DEPTH } from './view.js';
 
-export const NOISE = /* glsl */`
+const NOISE = /* glsl */`
 float hash(vec2 p){ vec3 v = fract(vec3(p.xyx) * .1031); v += dot(v, v.yzx + 33.33); return fract((v.x + v.y) * v.z); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6.-15.)+10.);
   return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }

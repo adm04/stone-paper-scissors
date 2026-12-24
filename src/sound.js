@@ -83,7 +83,7 @@ export const sfx = {
     noise(3500, 1200, 0.07, { vol: 0.7 });
     for (const [at, v] of [[0, 1], [0.13, 0.45], [0.22, 0.25], [0.29, 0.14]]) some(4, (i) => { const f = [523, 847, 1391, 2150][i]; tone(f, f * 0.985, 0.5 - i * 0.08, { type: 'sine', vol: 0.15 * v, at }); });
   },
-  dab: (i) => { tone(120, 45, 0.3, { vol: 0.6 }); tone(392 + i * 131, 392 + i * 131, 0.3, { type: 'sawtooth', vol: 0.09 }); },
+  dab: (i) => { noise(2600, 500, 0.09, { vol: 0.8 }); tone(120, 45, 0.3, { vol: 0.6 }); tone(392 + i * 131, 392 + i * 131, 0.3, { type: 'sawtooth', vol: 0.09 }); },
   transform: () => tone(140, 620, 0.4, { type: 'sawtooth', vol: 0.07 }),
   slash: () => { noise(1500, 7000, 0.16, { vol: 0.6 }); tone(2600, 900, 0.12, { vol: 0.08 }); },
   splat: () => { noise(900, 120, 0.35, { vol: 0.8, type: 'lowpass' }); tone(220, 50, 0.25, { vol: 0.3 }); },

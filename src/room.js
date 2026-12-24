@@ -1,9 +1,9 @@
-import { MOVES, compare, commitment } from './rules.js';
+import { MOVES, compare, commitment, randomId } from './rules.js';
 
 export const MAX_PLAYERS = 10;
-export const PICK_MS = 20000; // per round, only when three or more are playing
+const PICK_MS = 20000; // per round, only when three or more are playing
 const REVEAL_MS = 6000;
-const INTRO_MS = 4400; // time the clients need for the jump into the match and the opening dab, ...
+const INTRO_MS = 4400; // time the clients need for the jump into the match and the opening handclasp, ...
 const SHOW_MS = 9600; // ... a throw with its finishing move, ...
 const DRAW_MS = 4600; // ... and a draw
 
@@ -65,7 +65,7 @@ export class Room {
 
   state(p, hi = false) {
     return {
-      t: 'state', hi, you: p.id, phase: this.phase, rid: this.rid, round: this.round, target: this.target,
+      t: 'state', hi, you: p.id, phase: this.phase, rid: this.rid, round: this.round, target: this.target, match: this.match,
       left: this.deadline ? Math.max(0, this.deadline - Date.now()) : 0,
       players: this.list(),
     };
@@ -85,7 +85,7 @@ export class Room {
         this.sync();
         return this.advance();
       case 'reveal': return this.reveal(p, m);
-      case 'react': return this.cast({ t: 'react', id: p.id, e: m.e });
+      case 'react': return typeof m.e === 'string' && m.e.length < 9 && this.cast({ t: 'react', id: p.id, e: m.e });
       case 'bye':
         this.players.delete(p.cid);
         if (this.players.size < 2 && this.phase !== 'lobby') return this.toLobby();
@@ -110,6 +110,7 @@ export class Room {
     for (const p of this.players.values()) p.score = 0;
     clearTimeout(this.timer);
     this.rid++;
+    this.match = randomId(); // names this match on the leaderboard
     this.round = 0;
     this.phase = 'intro';
     this.sync();

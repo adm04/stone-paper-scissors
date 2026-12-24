@@ -30,6 +30,7 @@
       <header class="head">
         <button class="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
         <h1>Stone, paper, <em>scissors</em></h1>
+        <button class="trophy" id="openBoard" aria-label="Leaderboard" title="Leaderboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5.500a5 5 0 0 1-10 0ZM7 6H4c0 3 1 4.500 3.300 4.800M17 6h3c0 3-1 4.500-3.300 4.800M12 14.500V18M8.500 20h7M10 18h4" /></svg></button>
       </header>
       <div class="deck">
         <button class="mode" data-card="create" data-text="Create a room">
@@ -100,6 +101,8 @@
     <label><input type="radio" name="scene" value="crowd" /><span>Crowd</span></label>
   </fieldset>
 
+  <p class="credit">Design and build by <em>ADM</em></p>
+
   <footer class="dock" id="dock">
     <p class="prompt" id="prompt" role="status"></p>
     <div class="moves" id="moves">
@@ -117,6 +120,17 @@
       <button class="quiet" id="leave">Leave</button>
     </div>
   </footer>
+  <dialog id="board" aria-labelledby="boardTitle">
+    <button class="shut" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+    <h2 id="boardTitle"></h2>
+    <fieldset class="seg">
+      <legend>Month</legend>
+      <label><input type="radio" name="month" value="this" checked /><span>This month</span></label>
+      <label><input type="radio" name="month" value="last" /><span>Last month</span></label>
+    </fieldset>
+    <p class="note" role="status"></p>
+    <ol></ol>
+  </dialog>
   <div id="fx" aria-hidden="true"></div>
   <div id="surge" aria-hidden="true"></div>
   <div class="toast" id="toast" role="alert"></div>

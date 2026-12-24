@@ -133,7 +133,7 @@ export function pourMetal(els) {
   const frame = (now) => {
     requestAnimationFrame(frame);
     const t = now / 1000, dt = t - last;
-    if (dt < 0.03) return;
+    if (dt < 0.03 || document.body.classList.contains('loading')) return;
     last = t;
     for (const b of buttons) paint(b, t, Math.min(dt, 0.1));
   };
