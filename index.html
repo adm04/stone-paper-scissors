@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Stone Paper Scissors</title>
+  <meta name="description" content="Play stone paper scissors with a friend. Send a link, throw hands." />
+  <meta property="og:title" content="Stone Paper Scissors" />
+  <meta property="og:description" content="You've been challenged. Tap to throw hands." />
+  <meta name="theme-color" content="#0f6b5c" />
+  <link rel="icon" href="/favicon.svg" />
+</head>
+<body data-screen="home">
+  <div class="bg" aria-hidden="true"><div class="side op"></div><div class="side me"></div></div>
+  <canvas id="stage" aria-hidden="true"></canvas>
+
+  <header class="score" id="score">
+    <div class="plate me"><span class="name" id="meName">You</span><b id="meScore">0</b></div>
+    <div class="target" id="targetLabel"></div>
+    <div class="plate op"><b id="opScore">0</b><span class="name" id="opName">Friend</span></div>
+  </header>
+
+  <div class="shout" id="shout" aria-live="assertive"></div>
+
+  <main>
+    <section class="card" id="home">
+      <h1><span>Stone</span><span>Paper</span><span>Scissors</span></h1>
+      <p class="invite" id="inviteText" hidden></p>
+      <label class="field">Your name
+        <input id="name" maxlength="14" autocomplete="nickname" placeholder="Player" />
+      </label>
+      <div id="createBlock">
+        <fieldset class="seg">
+          <legend>First to</legend>
+          <label><input type="radio" name="target" value="3" checked /><span>3</span></label>
+          <label><input type="radio" name="target" value="5" /><span>5</span></label>
+          <label><input type="radio" name="target" value="10" /><span>10</span></label>
+        </fieldset>
+        <button class="btn primary" id="create">Create a room</button>
+        <form class="join" id="joinForm">
+          <input id="code" aria-label="Room code" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false" />
+          <button class="btn">Join</button>
+        </form>
+        <button class="link" id="practice">Practise against the computer</button>
+      </div>
+      <div id="inviteBlock" hidden>
+        <button class="btn primary" id="accept">Join the game</button>
+        <button class="link" id="ownRoom">Make my own room instead</button>
+      </div>
+    </section>
+
+    <section class="card" id="lobby">
+      <p class="status" id="lobbyStatus" role="status"></p>
+      <div id="shareBlock">
+        <output class="code" id="roomCode"></output>
+        <button class="btn primary" id="share">Copy invite link</button>
+        <p class="hint">Keep this page open while your friend joins.</p>
+      </div>
+      <button class="link" id="cancel">Cancel</button>
+    </section>
+  </main>
+
+  <footer class="dock" id="dock">
+    <p class="prompt" id="prompt" role="status"></p>
+    <div class="moves" id="moves">
+      <button data-move="rock"><img alt="" /><span>Stone</span><kbd>1</kbd></button>
+      <button data-move="paper"><img alt="" /><span>Paper</span><kbd>2</kbd></button>
+      <button data-move="scissors"><img alt="" /><span>Scissors</span><kbd>3</kbd></button>
+    </div>
+    <button class="btn primary" id="rematch" hidden>Rematch</button>
+    <div class="extras">
+      <div class="reacts" id="reacts" aria-label="Send a reaction">
+        <button aria-label="Laugh">😂</button><button aria-label="Angry">😤</button><button aria-label="Shocked">😱</button><button aria-label="Fire">🔥</button>
+      </div>
+      <button class="link" id="mute">Sound on</button>
+      <button class="link" id="leave">Leave</button>
+    </div>
+  </footer>
+  <div class="toast" id="toast" role="alert"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

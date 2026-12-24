@@ -1,0 +1,22 @@
+{
+  "name": "rps-game",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^9.40.0",
+    "@babylonjs/loaders": "^9.40.0",
+    "@babylonjs/materials": "^9.40.0",
+    "@fontsource-variable/karla": "^5.3.1",
+    "@fontsource/bowlby-one": "^5.3.1",
+    "peerjs": "^1.5.5"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  }
+}
