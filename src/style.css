@@ -113,6 +113,8 @@ h1 em { font: italic 400 25px/1 var(--serif); letter-spacing: -.01em; text-shado
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 58px; font-size: 16px; font-weight: 600; text-align: left; }
 .row:not([hidden]) ~ .row { border-top: 1px solid #ffffff14; }
 .row input:not([type=radio]) { flex: 1; min-width: 0; height: 56px; padding: 0; border: 0; outline: 0; background: none; text-align: right; user-select: text; -webkit-user-select: text; }
+/* Browsers paint a box behind text they fill in themselves, and it can't be switched off: clip it to the letters, and draw those in our colour. */
+.row input:autofill { -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: #fff; caret-color: #fff; }
 .row:focus-within:not(.seg) > span { color: var(--b); }
 #code { text-transform: uppercase; letter-spacing: .08em; } #code::placeholder { text-transform: none; letter-spacing: 0; }
 .seg.row { gap: 0; } .seg.row legend { color: inherit; }

@@ -2,7 +2,7 @@
 
 Stone paper scissors for 2 to 10 friends, with soft opal hands in Three.js. One player creates a room and sends the link; everyone else opens it and plays.
 
-**Play it:** https://rps-game-rosy-one.vercel.app
+**Play it:** https://stone-paper-scissors-adm.vercel.app
 
 - **Two players:** a face-off, one point per win.
 - **Three to ten:** hands in a circle, one point for every player you beat. Each round has a 20 second timer, and a tie for first plays on.
