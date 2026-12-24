@@ -10,6 +10,15 @@ export function compare(a, b) {
   return d === 2 ? -1 : d;
 }
 
+const clean = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** The room code in whatever was typed or pasted: the code itself, an invite link, or a message with either in it. */
+export function codeFrom(text) {
+  const link = /[?&]room=([a-z0-9]{5})(?![a-z0-9])/i.exec(text);
+  if (link) return clean(link[1]);
+  const all = clean(text), word = text.match(/\b[a-z0-9]{5}\b/gi);
+  return all.length > 5 && word ? clean(word.at(-1)) : all.slice(0, 5);
+}
+
 export const randomId = (n = 16) =>
   Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
 

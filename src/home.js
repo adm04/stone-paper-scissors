@@ -351,6 +351,7 @@ export function createHome({ aim, hand }) {
   return {
     /** Where the 3D hand should be right now. */
     spot: () => spot,
+    close: () => setOpen(false),
     /** The screen has just been shown again. */
     enter(name) {
       setOpen(false);

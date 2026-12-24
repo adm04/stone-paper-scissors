@@ -9,7 +9,6 @@ const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no look-alike characters
 const PING_MS = 2000;
 const DEAD_MS = 9000;
 
-export const cleanCode = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const newCode = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => ALPHABET[b % ALPHABET.length]).join('');
 
@@ -86,7 +85,12 @@ export function hostRoom(room, h) {
               wire.send({ t: 'full' });
               return setTimeout(wire.drop, 500);
             }
-            wires.get(cid)?.drop();
+            const old = wires.get(cid);
+            if (old) {
+              // After a reload nobody hears this. A second tab is told, or the two would push each other out for ever.
+              old.send({ t: 'moved' });
+              setTimeout(old.drop, 500);
+            }
             wires.set(cid, wire);
           },
         }, () => {

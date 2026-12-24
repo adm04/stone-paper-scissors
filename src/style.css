@@ -320,3 +320,11 @@ label.row:hover .pen, label.row:focus-within .pen { stroke: #fff; background: #f
 label.row:focus-within .pen { stroke: var(--b); }
 .covered .dock { pointer-events: none; }
 @media (max-width: 350px) { .pen { width: 26px; height: 30px; padding: 5px; margin-left: -6px; } }
+
+@media (max-width: 340px) { .extras .quiet { font-size: 12px; padding-inline: 4px; } .reacts button { padding-inline: 2px; } }
+/* a phone on its side: the code next to the players, so Start is in view */
+@media (max-height: 480px) and (min-width: 640px) {
+  [data-screen=lobby] #lobby { display: grid; grid-template-columns: 1fr 1fr; align-items: center; justify-items: center; gap: 0 28px; width: min(700px, 100%); padding-block: 12px; }
+  #lobby .status, #lobby .solo { grid-column: 1 / -1; } #lobby .solo { margin-top: 8px; }
+  #shareBlock, #rosterBlock { width: 100%; } #shareBlock[hidden] + #rosterBlock { grid-column: 1 / -1; }
+}

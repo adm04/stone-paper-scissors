@@ -1,9 +1,9 @@
 import '@fontsource-variable/figtree';
 import '@fontsource/instrument-serif/400-italic.css';
 import './style.css';
-import { MOVES, LABEL, VERB, BEATS, commitment, randomId } from './rules.js';
+import { MOVES, LABEL, VERB, BEATS, commitment, randomId, codeFrom } from './rules.js';
 import { Room, MAX_PLAYERS } from './room.js';
-import { hostRoom, joinRoom, localSeat, addBot, cleanCode } from './net.js';
+import { hostRoom, joinRoom, localSeat, addBot } from './net.js';
 import { cutPage, breakGlass, celebrate, mourn, clearFx } from './fx.js';
 import { surge, wave, leap } from './surge.js';
 import { pourMetal } from './metal.js';
@@ -191,6 +191,8 @@ function seatHands() { stage?.setPlayers(g.players.map((p) => p.id), g.me); }
 function onState(m) {
   if (!Array.isArray(m.players) || m.players.length > MAX_PLAYERS) return;
   const newRound = m.hi || m.rid !== g.rid || (m.phase !== g.phase && m.phase !== 'show');
+  const gone = g.players.filter((p) => p.id !== m.you && !m.players.some((q) => q.id === p.id)).map((p) => p.name);
+  if (gone.length) toast(`${gone.join(', ')} left the game.`);
   Object.assign(g, { me: m.you, phase: m.phase, rid: m.rid, round: m.round, target: m.target, players: m.players, connected: true });
   g.endsAt = m.left ? Date.now() + m.left : 0;
   if (g.phase === 'lobby') {
@@ -346,7 +348,12 @@ async function onResult(m) {
 }
 
 const handlers = {
-  status(t) { if (!g.players.length) $('lobbyStatus').textContent = t; },
+  status(t) {
+    if (!g.players.length) $('lobbyStatus').textContent = t;
+    else if (g.connected) return;
+    else if (document.body.dataset.screen === 'lobby') $('lobbyHint').textContent = t;
+    else prompt(t);
+  },
   fatal(t) { toast(t); leave(); },
   open() { g.link.send({ t: 'hello', name: myName() }); },
   lost() {
@@ -365,6 +372,7 @@ const handlers = {
         if (REACTIONS.includes(m.e) && player(m.id) && document.body.dataset.screen === 'game') emoji(m.e, m.id);
         return;
       case 'full': toast(`That room is full. It holds ${MAX_PLAYERS} players.`); return leave();
+      case 'moved': toast('You opened this game in another tab.'); return leave();
       case 'bye': toast('The host closed the room.'); return leave();
     }
   },
@@ -393,8 +401,8 @@ function leave() {
   shutdown();
   resetScene();
   stage?.setPlayers([0, 1], 0);
-  history.replaceState(null, '', location.pathname);
   setInvite('');
+  tidyAddress();
   screen('home');
 }
 
@@ -430,6 +438,7 @@ function join(code) {
   $('lobbyStatus').textContent = `Connecting to room ${code}…`;
   screen('lobby');
   g.code = code;
+  history.replaceState(history.state, '', `?room=${code}`); // so a reload finds the way back
   g.link = joinRoom(code, h);
 }
 function create() {
@@ -490,11 +499,11 @@ $('panel').onsubmit = (e) => {
   e.preventDefault();
   const card = document.querySelector('.mode[aria-current=true]').dataset.card;
   if (card === 'create') create();
-  if (card === 'join') join(cleanCode($('code').value));
+  if (card === 'join') join(codeFrom($('code').value));
   if (card === 'practise') practise();
   if (card === 'compete') compete();
 };
-const invited = cleanCode(new URLSearchParams(location.search).get('room') || '');
+const invited = codeFrom(new URLSearchParams(location.search).get('room') || '');
 $('leaveLobby').onclick = $('leave').onclick = leave;
 $('start').onclick = $('rematch').onclick = () => {
   if (g.players.filter((p) => p.online).length < 2) return toast('Nobody else is connected right now.');
@@ -515,7 +524,9 @@ $('share').onclick = async () => {
 
 for (const b of moveButtons) b.onclick = () => pick(b.dataset.move);
 addEventListener('keydown', (e) => {
-  if (document.body.dataset.screen === 'game' && !e.repeat && MOVES[e.key - 1]) pick(MOVES[e.key - 1]);
+  if (document.body.dataset.screen !== 'game' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (MOVES[e.key - 1]) pick(MOVES[e.key - 1]);
+  else if ((e.key === 'Enter' || e.key === ' ') && g?.ended && g.phase === 'show' && !e.target.closest('button')) next();
 });
 
 const reactButtons = [...$('reacts').children, ...$('says').children];
@@ -531,7 +542,46 @@ $('mute').onclick = () => { toggleMute(); muteLabel(); };
 muteLabel();
 
 $('name').value = localStorage.getItem('name') || '';
+$('code').oninput = (e) => {
+  const { value } = e.target;
+  if (value.length > 5 || /[^a-z0-9]/i.test(value)) e.target.value = codeFrom(value);
+};
 setInvite(invited);
+
+// ---------- The Back button ----------
+// Whatever is open on top of the home screen gets one entry in the browser's history, so Back closes it
+// instead of leaving the site.
+const board = $('board'), menu = $('home');
+const isDeep = () => document.body.dataset.screen !== 'home' || board.open || menu.hasAttribute('data-open');
+function tidyAddress() { if (!$('code').value) history.replaceState(history.state, '', location.pathname); }
+function keepHistory() {
+  if (isDeep() === !!history.state?.deep) return;
+  if (isDeep()) history.pushState({ deep: true }, '');
+  else history.back();
+}
+let warned = 0;
+addEventListener('popstate', () => {
+  tidyAddress();
+  if (history.state?.deep) return keepHistory(); // Forward, with nothing to go forward to
+  if (!isDeep()) return;
+  if (board.open) board.close();
+  else if (document.body.dataset.screen === 'game' && Date.now() - warned > 3000) {
+    // An edge swipe is easily made by accident, and the host leaving ends it for everyone.
+    warned = Date.now();
+    toast('Go back again to leave the match.');
+    keepHistory();
+  } else if (document.body.dataset.screen !== 'home') leave();
+  else home.close();
+});
+if (history.state?.deep) history.replaceState(null, ''); // reloaded with something open
+const watch = new MutationObserver(keepHistory);
+watch.observe(document.body, { attributeFilter: ['data-screen'] });
+watch.observe(board, { attributeFilter: ['open'] });
+watch.observe(menu, { attributeFilter: ['data-open'] });
+
+// Closing the host's page ends the room, so say so rather than leave everyone waiting.
+addEventListener('pagehide', () => g?.room?.close());
+addEventListener('pageshow', (e) => { if (e.persisted && g?.room) leave(); });
 
 // ---------- Background ----------
 const SCENE_NAMES = { garden: 'Moon garden', meadow: 'Flower garden', volcano: 'Volcano', ocean: 'Underwater', beach: 'Beach', cave: 'Cave', crowd: 'Crowd' };
