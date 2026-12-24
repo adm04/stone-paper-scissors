@@ -4,78 +4,112 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Stone Paper Scissors</title>
-  <meta name="description" content="Play stone paper scissors with a friend. Send a link, throw hands." />
+  <meta name="description" content="Stone paper scissors for 2 to 10 friends. Send a link, throw hands." />
   <meta property="og:title" content="Stone Paper Scissors" />
   <meta property="og:description" content="You've been challenged. Tap to throw hands." />
-  <meta name="theme-color" content="#0f6b5c" />
+  <meta name="theme-color" content="#000000" />
   <link rel="icon" href="/favicon.svg" />
 </head>
-<body data-screen="home">
-  <div class="bg" aria-hidden="true"><div class="side op"></div><div class="side me"></div></div>
+<body data-screen="home" data-scene="garden">
   <canvas id="stage" aria-hidden="true"></canvas>
+  <div class="shade" aria-hidden="true"></div>
 
   <header class="score" id="score">
-    <div class="plate me"><span class="name" id="meName">You</span><b id="meScore">0</b></div>
+    <div class="plate me"><b id="meScore">0</b><span class="name" id="meName">You</span></div>
     <div class="target" id="targetLabel"></div>
     <div class="plate op"><b id="opScore">0</b><span class="name" id="opName">Friend</span></div>
   </header>
+  <div class="tags" id="tags"></div>
 
   <div class="shout" id="shout" aria-live="assertive"></div>
 
-  <main>
+  <main id="main">
     <section class="card" id="home">
-      <h1><span>Stone</span><span>Paper</span><span>Scissors</span></h1>
-      <p class="invite" id="inviteText" hidden></p>
-      <label class="field">Your name
-        <input id="name" maxlength="14" autocomplete="nickname" placeholder="Player" />
-      </label>
-      <div id="createBlock">
-        <fieldset class="seg">
+      <canvas class="ring" aria-hidden="true"></canvas>
+      <header class="head">
+        <button class="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+        <h1>Stone, paper, <em>scissors</em></h1>
+      </header>
+      <div class="deck">
+        <button class="mode" data-card="create" data-text="Create a room">
+          <span class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 1.8c-4 0-7 2-7 4.700V20h14v-2c0-2.700-3-4.700-7-4.700ZM19 8V5h-2v3h-3v2h3v3h2v-3h3V8Z"/></svg>Create a room</span>
+          <span class="low"><b>2–10</b><small>players, one link</small></span>
+        </button>
+        <button class="mode" data-card="join" data-text="Join a room">
+          <span class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-8v-2.500h7.500v-13H11ZM9.500 7.200 14.300 12l-4.800 4.800-1.800-1.800 1.800-1.700H3v-2.600h6.500L7.700 9Z"/></svg>Join a room</span>
+          <span class="low"><b id="joinBig">Code</b><small id="joinSub">from a friend's invite</small></span>
+        </button>
+        <button class="mode" data-card="practise" data-text="Practise">
+          <span class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2h2v3h5a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h5ZM8.500 10a1.600 1.600 0 1 0 0 3.200 1.600 1.600 0 0 0 0-3.200Zm7 0a1.600 1.600 0 1 0 0 3.200 1.600 1.600 0 0 0 0-3.200ZM8 15.200V17h8v-1.800Z"/></svg>Practise</span>
+          <span class="low"><b>1v1</b><small>against the computer</small></span>
+        </button>
+        <button class="mode" data-card="scene" data-text="Background">
+          <span class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-3 10.500h14L14 10l-4 5-2-2Z"/></svg>Background</span>
+          <span class="low"><b id="sceneBig">Garden</b><small>3 to choose from</small></span>
+        </button>
+      </div>
+      <div class="marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <form class="panel" id="panel">
+        <label class="row" data-for="create join practise"><span>Your name</span><input id="name" maxlength="14" autocomplete="nickname" placeholder="Player" /></label>
+        <label class="row" data-for="join"><span>Room code</span><input id="code" placeholder="5 characters" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false" /></label>
+        <fieldset class="row seg" data-for="create practise">
           <legend>First to</legend>
           <label><input type="radio" name="target" value="3" checked /><span>3</span></label>
           <label><input type="radio" name="target" value="5" /><span>5</span></label>
           <label><input type="radio" name="target" value="10" /><span>10</span></label>
+          <label><input type="radio" name="target" value="20" /><span>20</span></label>
         </fieldset>
-        <button class="btn primary" id="create">Create a room</button>
-        <form class="join" id="joinForm">
-          <input id="code" aria-label="Room code" placeholder="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false" />
-          <button class="btn">Join</button>
-        </form>
-        <button class="link" id="practice">Practise against the computer</button>
-      </div>
-      <div id="inviteBlock" hidden>
-        <button class="btn primary" id="accept">Join the game</button>
-        <button class="link" id="ownRoom">Make my own room instead</button>
-      </div>
+        <button type="button" class="row pick" data-for="scene" data-pick="cave"><span>Cave</span><small>green light, falling dust</small></button>
+        <button type="button" class="row pick" data-for="scene" data-pick="garden"><span>Garden</span><small>moonlit flowers</small></button>
+        <button type="button" class="row pick" data-for="scene" data-pick="crowd"><span>Crowd</span><small>a sea of raised hands</small></button>
+        <button class="btn primary" data-for="create" id="create">Create a room</button>
+        <button class="btn primary" data-for="join" id="join">Join the game</button>
+        <button class="btn primary" data-for="practise" id="practice">Play the computer</button>
+      </form>
     </section>
 
     <section class="card" id="lobby">
       <p class="status" id="lobbyStatus" role="status"></p>
       <div id="shareBlock">
         <output class="code" id="roomCode"></output>
-        <button class="btn primary" id="share">Copy invite link</button>
-        <p class="hint">Keep this page open while your friend joins.</p>
+        <button class="btn" id="share">Copy invite link</button>
+      </div>
+      <div id="rosterBlock" hidden>
+        <p class="count" id="count"></p>
+        <ul class="roster" id="roster"></ul>
+        <button class="btn primary" id="start">Start the game</button>
+        <p class="hint" id="lobbyHint"></p>
       </div>
       <button class="link" id="cancel">Cancel</button>
     </section>
   </main>
 
+  <fieldset class="scenes" id="scenes">
+    <legend>Background</legend>
+    <label><input type="radio" name="scene" value="cave" /><span>Cave</span></label>
+    <label><input type="radio" name="scene" value="garden" /><span>Garden</span></label>
+    <label><input type="radio" name="scene" value="crowd" /><span>Crowd</span></label>
+  </fieldset>
+
   <footer class="dock" id="dock">
     <p class="prompt" id="prompt" role="status"></p>
     <div class="moves" id="moves">
-      <button data-move="rock"><img alt="" /><span>Stone</span><kbd>1</kbd></button>
-      <button data-move="paper"><img alt="" /><span>Paper</span><kbd>2</kbd></button>
-      <button data-move="scissors"><img alt="" /><span>Scissors</span><kbd>3</kbd></button>
+      <button data-move="rock"><img alt="" /><span>Stone</span></button>
+      <button data-move="paper"><img alt="" /><span>Paper</span></button>
+      <button data-move="scissors"><img alt="" /><span>Scissors</span></button>
     </div>
-    <button class="btn primary" id="rematch" hidden>Rematch</button>
+    <button class="btn primary" id="rematch" hidden>Play again</button>
     <div class="extras">
       <div class="reacts" id="reacts" aria-label="Send a reaction">
         <button aria-label="Laugh">😂</button><button aria-label="Angry">😤</button><button aria-label="Shocked">😱</button><button aria-label="Fire">🔥</button>
       </div>
-      <button class="link" id="mute">Sound on</button>
+      <button class="link" id="scene" title="Change the background"></button>
+      <button class="link" id="mute"></button>
       <button class="link" id="leave">Leave</button>
     </div>
   </footer>
+  <div id="fx" aria-hidden="true"></div>
+  <div id="surge" aria-hidden="true"></div>
   <div class="toast" id="toast" role="alert"></div>
   <script type="module" src="/src/main.js"></script>
 </body>

@@ -1,8 +1,12 @@
-import '@fontsource/bowlby-one';
-import '@fontsource-variable/karla';
+import '@fontsource-variable/figtree';
+import '@fontsource/instrument-serif/400-italic.css';
 import './style.css';
-import { MOVES, LABEL, VERB, compare, commitment, randomId } from './rules.js';
-import { hostRoom, joinRoom, botRoom, cleanCode } from './net.js';
+import { MOVES, LABEL, VERB, BEATS, commitment, randomId } from './rules.js';
+import { Room, MAX_PLAYERS } from './room.js';
+import { hostRoom, joinRoom, localSeat, addBot, cleanCode } from './net.js';
+import { cutPage, wrapPage, crackPage, celebrate, mourn, clearFx } from './fx.js';
+import { surge, wave } from './surge.js';
+import { createHome } from './home.js';
 import { sfx, isMuted, toggleMute } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -10,18 +14,35 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const moveButtons = [...document.querySelectorAll('[data-move]')];
 
 let stage = null; // stays null if WebGL is unavailable; the game still works without it
-let link = null;
+let accents = [];
 let epoch = 0; // bumped whenever an in-flight animation must be abandoned
 let g = null;
 
-const freshGame = (role, target) => ({
-  role, target, rid: 1, myScore: 0, opScore: 0, opName: 'Friend',
-  phase: 'wait', // wait | pick | locked | reveal | over
-  mine: null, theirs: {}, iWant: false, theyWant: false, connected: false,
+/** This player's view of a game. `room` is set only for the player who created it. */
+const freshGame = () => ({
+  link: null, room: null, close: [], code: '',
+  me: 0, phase: 'lobby', rid: 0, target: 0, players: [], endsAt: 0,
+  mine: null, hashes: null, connected: true, showing: false,
 });
 
 // ---------- UI ----------
-const screen = (s) => { document.body.dataset.screen = s; };
+const screen = (s) => {
+  if (document.body.dataset.screen === s) return;
+  wave(() => {
+    document.body.dataset.screen = s;
+    if (s === 'home') home.enter();
+    stage?.setMode(s === 'game' ? 'game' : 'hero', s === 'home');
+  });
+};
+/** Where the menu leaves room for the big hand. */
+function heroSpot() {
+  if (document.body.dataset.screen === 'home') return home.spot();
+  const w = innerWidth, h = innerHeight;
+  if (w >= 900) return { x: w * 0.7, y: h * 0.5, size: Math.min(h * 0.62, w * 0.5) };
+  const card = $('lobby');
+  const top = 54, room = Math.max((card?.offsetTop ?? h * 0.45) - top, 90);
+  return { x: w / 2, y: top + room / 2, size: Math.min(room * 0.92, w * 0.95) };
+}
 let toastTimer;
 function toast(text) {
   $('toast').textContent = text;
@@ -39,262 +60,364 @@ function shout(text, cls = '', result = false) {
   w.textContent = text;
   el.append(w);
 }
-function emoji(char, from) {
+let layout = { ring: false, labels: {} };
+function emoji(char, id) {
   const e = document.createElement('div');
-  e.className = `emoji from-${from}`;
+  e.className = `emoji from-${id === g.me ? 'me' : 'op'}`;
   e.textContent = char;
+  const at = layout.ring && layout.labels[id];
+  if (at) Object.assign(e.style, { left: `${at.x}px`, top: `${at.y - 30}px` });
   $('shout').append(e);
   setTimeout(() => e.remove(), 1600);
 }
-function showScores(bump) {
-  $('meName').textContent = myName();
-  $('opName').textContent = g.opName;
-  $('meScore').textContent = g.myScore;
-  $('opScore').textContent = g.opScore;
-  $('targetLabel').textContent = `First to ${g.target}`;
-  if (bump) {
-    const el = $(bump);
-    el.classList.remove('bump');
-    void el.offsetWidth;
-    el.classList.add('bump');
-  }
+
+const player = (id) => g.players.find((p) => p.id === id);
+const others = () => g.players.filter((p) => p.id !== g.me);
+const isGroup = () => g.players.length > 2;
+const text = (tag, content, cls = '') => Object.assign(document.createElement(tag), { textContent: content, className: cls });
+
+function onLayout(l) {
+  layout = l;
+  document.body.toggleAttribute('data-ring', l.ring);
+  document.body.style.setProperty('--ring-y', `${l.cy}px`);
+  if (g) showPlayers();
 }
-const prompt = (t) => { $('prompt').textContent = t; };
+
+function setScore(el, value) {
+  el.style.setProperty('--p', Math.min(value / g.target, 1) || 0);
+  if (el.textContent !== String(value) && value) {
+    surge(el, 'scan', accents[el === $('meScore') ? g.me : others()[0]?.id]);
+  }
+  el.textContent = value;
+}
+/** Names and scores: two plates for a duel, a tag per hand for a group. */
+function showPlayers(gains) {
+  const me = player(g.me), op = others()[0];
+  if (!me) return;
+  $('meName').textContent = me.name;
+  setScore($('meScore'), me.score);
+  $('opName').textContent = op?.name ?? '';
+  setScore($('opScore'), op?.score ?? 0);
+  $('targetLabel').textContent = `First to ${g.target}${g.code ? ` · Room ${g.code}` : ''}`;
+  $('tags').replaceChildren(...(isGroup() ? g.players : []).map((p, i) => {
+    const el = text('div', '', 'tag');
+    el.classList.toggle('mine', p.id === g.me);
+    el.classList.toggle('off', !p.online);
+    el.classList.toggle('locked', p.locked && g.phase === 'pick');
+    el.style.setProperty('--c', accents[p.id] ?? '#fff');
+    el.append(text('span', p.id === g.me ? 'You' : p.name), text('b', p.score));
+    if (gains?.[p.id]) el.append(text('em', `+${gains[p.id]}`));
+    // Without the 3D stage there are no positions, so fall back to a list.
+    const at = layout.labels[p.id] ?? { x: innerWidth / 2, y: 90 + i * 32 };
+    const half = innerWidth <= 560 ? 42 : 64, x = Math.min(Math.max(at.x, half), innerWidth - half);
+    el.style.left = `${x}px`;
+    // At the sides of a narrow screen there is no room behind the hand, so sit just below it.
+    el.style.top = `${at.y + (Math.abs(x - at.x) > 4 ? 34 : 0)}px`;
+    return el;
+  }));
+}
+
+function showLobby() {
+  if (document.body.dataset.screen !== 'lobby') screen('lobby');
+  const host = !!g.room, n = g.players.length;
+  $('rosterBlock').hidden = false;
+  $('shareBlock').hidden = !g.code;
+  if ($('roomCode').textContent !== g.code && g.code) requestAnimationFrame(() => surge($('roomCode'), 'scan', '#8fb4ff', { ms: 1500 }));
+  $('roomCode').textContent = g.code;
+  $('lobbyStatus').textContent = g.code ? 'Send your friends the link or this code.' : 'Setting up your room…';
+  $('count').textContent = `${n} of ${MAX_PLAYERS} players`;
+  const before = new Set([...$('roster').children].map((li) => li.dataset.id));
+  $('roster').replaceChildren(...g.players.map((p) => {
+    const li = text('li', '', p.online ? '' : 'off');
+    const dot = document.createElement('i');
+    dot.style.setProperty('--c', accents[p.id] ?? '#fff');
+    li.dataset.id = p.id;
+    li.append(dot, text('span', p.id === g.me ? `${p.name} (you)` : p.name));
+    return li;
+  }));
+  $('start').hidden = !host;
+  $('start').disabled = g.players.filter((p) => p.online).length < 2;
+  $('lobbyHint').textContent = host
+    ? (n < 2 ? 'Keep this page open while your friends join.' : n > 2 ? 'You score a point for every player you beat.' : '')
+    : `Waiting for ${player(0)?.name ?? 'the host'} to start…`;
+  stage?.layout(); // the list may have grown
+  for (const li of $('roster').children) if (!before.has(li.dataset.id)) surge(li, 'scan', accents[li.dataset.id], { delay: before.size ? 0 : 500 });
+}
+
+const prompt = (t) => { if ($('prompt').textContent !== t) $('prompt').textContent = t; };
 function refresh() {
-  const over = g.phase === 'over';
+  const over = g.phase === 'over', host = !!g.room;
+  document.body.dataset.phase = g.phase;
   $('moves').hidden = over;
-  $('rematch').hidden = !over;
-  $('rematch').disabled = g.iWant || !g.connected;
+  $('rematch').hidden = !over || !host;
   for (const b of moveButtons) {
-    b.disabled = g.phase !== 'pick' || !g.connected;
+    b.disabled = g.phase !== 'pick' || !!g.mine || !g.connected;
     b.classList.toggle('picked', g.mine?.move === b.dataset.move);
   }
-  if (!g.connected) prompt(`${g.opName} lost connection. Waiting for them to come back…`);
-  else if (over) prompt(g.iWant ? `Waiting for ${g.opName}…` : g.theyWant ? `${g.opName} wants a rematch` : 'Good game');
-  else if (g.phase === 'pick') prompt(g.theirs.hash ? `${g.opName} is ready. Your move` : 'Pick your move');
-  else if (g.phase === 'locked') prompt(`Locked in. Waiting for ${g.opName}…`);
-  else prompt(`Round ${g.myScore + g.opScore + 1}`);
+  if (g.showing) return; // the round's animation owns the prompt
+  const here = g.players.filter((p) => p.online), op = others()[0];
+  const secs = g.endsAt ? ` · ${Math.max(0, Math.ceil((g.endsAt - Date.now()) / 1000))}s` : '';
+  if (!g.connected) prompt('Connection lost. Getting you back in…');
+  else if (over) prompt(host ? 'Good game' : `Good game. Waiting for ${player(0)?.name ?? 'the host'} to play again`);
+  else if (g.phase === 'intro') prompt(isGroup() ? 'Everyone dab!' : `${player(g.me).name} vs ${op.name}`);
+  else if (g.phase !== 'pick') prompt(g.mine ? 'Everyone is in…' : 'Round in progress. You join the next one');
+  else if (here.length < 2) prompt(`${isGroup() ? 'Everyone' : op?.name} lost connection. Waiting for them to come back…`);
+  else if (g.mine) prompt(isGroup() ? `Locked in. ${here.filter((p) => p.locked).length} of ${here.length} ready${secs}` : `Locked in. Waiting for ${op.name}…`);
+  else prompt(!isGroup() && op.locked ? `${op.name} is ready. Your move` : `Pick your move${secs}`);
 }
+setInterval(() => { if (g?.phase === 'pick' && g.endsAt) refresh(); }, 250);
 
 const myName = () => $('name').value.trim() || 'Player';
-const cleanName = (n) => (typeof n === 'string' && n.trim().slice(0, 14)) || 'Friend';
-const isOver = () => g.myScore >= g.target || g.opScore >= g.target;
 
 // ---------- Game ----------
-function enterRound() {
-  g.mine = null;
-  g.phase = isOver() ? 'over' : 'pick';
-  if (g.phase === 'over') {
-    const won = g.myScore > g.opScore;
-    shout(won ? 'You win the match!' : `${g.opName} wins the match`, won ? 'win' : '', true);
-  } else {
-    shout('');
-    stage?.idle();
+/** Abandon whatever is on screen and get ready for what comes next. */
+function resetScene() {
+  clearFx();
+  shout('');
+  stage?.idle();
+}
+function seatHands() { stage?.setPlayers(g.players.map((p) => p.id), g.me); }
+
+function onState(m) {
+  if (!Array.isArray(m.players) || m.players.length > MAX_PLAYERS) return;
+  const newRound = m.hi || m.rid !== g.rid || (m.phase !== g.phase && m.phase !== 'show');
+  Object.assign(g, { me: m.you, phase: m.phase, rid: m.rid, round: m.round, target: m.target, players: m.players, connected: true });
+  g.endsAt = m.left ? Date.now() + m.left : 0;
+  if (g.phase === 'lobby') {
+    epoch++;
+    g.showing = false;
+    resetScene();
+    return showLobby();
+  }
+  if (newRound) {
+    epoch++;
+    g.showing = false;
+    if (g.phase === 'pick' || m.hi) g.mine = g.hashes = null;
+  }
+  if (g.showing) return; // someone dropped mid-animation; the next round picks it up
+  if (document.body.dataset.screen !== 'game') screen('game');
+  seatHands();
+  showPlayers();
+  if (newRound) {
+    resetScene();
+    if (g.phase === 'intro') { intro(); stage?.scan(); }
+    if (g.phase === 'over') {
+      const best = [...g.players].sort((a, b) => b.score - a.score)[0];
+      const won = best.id === g.me;
+      shout(won ? 'You win the match!' : `${best.name} wins the match`, won ? 'win' : '', true);
+      won ? celebrate(180) : mourn();
+      requestAnimationFrame(() => surge($('rematch'), 'scan'));
+    }
   }
   refresh();
 }
 
-/** (Re)start the current round from an agreed state. Used on join, reconnect and rematch. */
-function begin() {
-  epoch++;
-  g.theirs = {};
-  g.iWant = g.theyWant = false;
-  g.connected = true;
-  screen('game');
-  showScores();
-  stage?.idle();
-  enterRound();
-}
-function hostSync() {
-  link.send({ t: 'sync', name: myName(), target: g.target, rid: g.rid, host: g.myScore, guest: g.opScore });
-  begin();
+function intro() {
+  const at = epoch, game = g;
+  const words = isGroup() ? ['Get ready', 'Fight!'] : ['VS', 'Fight!'];
+  const ids = [player(g.me), ...others()].filter((p) => p.online).map((p) => p.id);
+  stage?.dab(ids, (i) => { shout(words[i], i ? 'win' : ''); sfx.dab(i); }, () => game === g && at === epoch);
 }
 
 async function pick(move) {
-  if (g?.phase !== 'pick' || !g.connected) return;
-  const game = g, at = epoch, nonce = randomId();
-  g.phase = 'locked';
-  g.mine = { move, nonce };
+  if (g?.phase !== 'pick' || g.mine || !g.connected) return;
+  const game = g, at = epoch, mine = { move, nonce: randomId() };
+  g.mine = mine;
   sfx.pick();
   stage?.preview(move);
   refresh();
-  const hash = await commitment(g.role, g.rid, move, nonce);
-  if (game !== g || at !== epoch) return;
-  g.mine.sent = true;
-  link.send({ t: 'commit', rid: g.rid, hash });
-  tryReveal();
+  surge(moveButtons.find((b) => b.dataset.move === move), 'power', accents[g.me]);
+  mine.hash = await commitment(g.me, g.rid, move, mine.nonce);
+  if (game === g && at === epoch) g.link.send({ t: 'commit', rid: g.rid, hash: mine.hash });
 }
 
-// Neither move is sent until both players have committed to one.
-function tryReveal() {
-  if (!g.mine?.sent || g.mine.revealed || !g.theirs.hash) return;
-  g.mine.revealed = true;
-  link.send({ t: 'reveal', rid: g.rid, move: g.mine.move, nonce: g.mine.nonce });
-}
-
-async function onReveal(m) {
-  if (m.rid !== g.rid || !g.mine?.revealed || g.phase !== 'locked' || !MOVES.includes(m.move)) return;
-  const game = g, at = epoch;
-  const alive = () => game === g && at === epoch;
-  const hash = await commitment(g.role === 'host' ? 'guest' : 'host', g.rid, m.move, m.nonce);
-  if (!alive() || g.phase !== 'locked') return;
-  if (hash !== g.theirs.hash) {
-    toast(`${g.opName}'s move did not match what they locked in.`);
-    return leave();
-  }
-  const mine = g.mine.move, theirs = m.move, outcome = compare(mine, theirs);
+// Every commitment is in, so it is now safe to send the real move.
+function onLock(m) {
+  if (m.rid !== g.rid) return;
+  g.hashes = m.hashes;
   g.phase = 'reveal';
+  g.endsAt = 0;
+  if (g.mine?.hash && m.hashes[g.me] === g.mine.hash) g.link.send({ t: 'reveal', rid: g.rid, move: g.mine.move, nonce: g.mine.nonce });
+  else g.mine = null; // too late for this round
   refresh();
-  // Settle the state now, so a dropped connection mid-animation can't lose the point.
-  g.rid++;
-  g.theirs = {};
-  if (outcome > 0) g.myScore++;
-  if (outcome < 0) g.opScore++;
+}
 
+async function onResult(m) {
+  if (m.rid !== g.rid || g.phase !== 'reveal') return;
+  const at = ++epoch, game = g;
+  const alive = () => game === g && at === epoch;
+  g.phase = 'show';
+  g.showing = true;
+  refresh();
+  prompt(`Round ${g.round}`);
+  const ids = Object.keys(m.throws).map(Number);
+  // Don't take the host's word for it: check each move against what that player locked in.
+  if (g.hashes) {
+    const ok = await Promise.all(ids.map(async (id) => MOVES.includes(m.throws[id].move)
+      && (await commitment(id, m.rid, m.throws[id].move, m.throws[id].nonce)) === g.hashes[id]));
+    if (!alive()) return;
+    if (ok.includes(false)) {
+      toast("A move didn't match what was locked in, so the game was stopped.");
+      return leave();
+    }
+  }
+  const moves = Object.fromEntries(ids.map((id) => [id, m.throws[id].move]));
   const words = ['Stone', 'Paper', 'Scissors', 'Shoot!'];
   const beat = (i) => { shout(words[i]); i < 3 ? sfx.pump(i) : sfx.shoot(); };
-  if (stage) await stage.throwHands(mine, theirs, beat, alive);
+  if (stage) await stage.throwHands(moves, beat, alive);
   else for (let i = 0; i < 4 && alive(); i++) { beat(i); await wait(450); }
   if (!alive()) return;
 
-  const winner = outcome > 0 ? mine : theirs, loser = outcome > 0 ? theirs : mine;
-  shout(outcome > 0 ? 'You win!' : outcome < 0 ? 'You lose' : 'Draw!', outcome > 0 ? 'win' : '', true);
-  prompt(outcome ? `${LABEL[winner]} ${VERB[winner]} ${LABEL[loser].toLowerCase()}` : `Both threw ${LABEL[mine].toLowerCase()}`);
-  await stage?.finish(outcome, winner, alive);
+  const gain = m.gains[g.me], nobody = ids.every((id) => !m.gains[id]);
+  const duel = !isGroup();
+  shout('');
+  const topMove = moves[ids.reduce((a, b) => (m.gains[b] > m.gains[a] ? b : a), ids[0])];
+  prompt(nobody ? 'Same again…' : `${LABEL[topMove]} ${VERB[topMove]} ${LABEL[BEATS[topMove]].toLowerCase()}`);
+  await stage?.finish(moves, m.gains, {
+    transform: sfx.transform,
+    cut: () => cutPage($('stage'), accents[ids.find((id) => moves[id] === BEATS.scissors)] ?? '#8dfcc8', sfx),
+    wrap: (fromRight, covered) => wrapPage(fromRight, sfx, covered),
+    crack: () => { sfx.smash(); crackPage(innerWidth / 2, layout.cy); },
+  }, alive);
   if (!alive()) return;
-  showScores(outcome > 0 ? 'meScore' : outcome < 0 ? 'opScore' : null);
-  outcome > 0 ? sfx.win() : outcome < 0 ? sfx.lose() : sfx.draw();
-  await wait(1700);
-  if (alive()) enterRound();
+
+  if (gain === undefined) prompt('You missed this round');
+  else if (nobody) { shout('Draw!', '', true); prompt(duel ? `Both threw ${LABEL[moves[g.me]].toLowerCase()}` : 'Nobody scored'); }
+  else if (duel) {
+    const w = ids.find((id) => m.gains[id]), l = ids.find((id) => id !== w);
+    shout(gain ? 'You win!' : 'You lose', gain ? 'win' : 'lose', true);
+    prompt(`${LABEL[moves[w]]} ${VERB[moves[w]]} ${LABEL[moves[l]].toLowerCase()}`);
+  } else {
+    shout(`+${gain}`, gain ? 'win' : '', true);
+    prompt(gain ? `You beat ${gain} ${gain === 1 ? 'player' : 'players'}` : 'You beat nobody this time');
+  }
+  g.players = m.players;
+  showPlayers(m.gains);
+  if (nobody) sfx.draw();
+  else if (gain) { sfx.win(); celebrate(); }
+  else if (gain === 0) { sfx.lose(); mourn(); }
 }
 
-function tryRematch() {
-  if (g.role !== 'host' || !g.iWant || !g.theyWant || g.phase !== 'over') return;
-  g.rid++;
-  g.myScore = g.opScore = 0;
-  hostSync();
-}
+const handlers = {
+  status(t) { if (!g.players.length) $('lobbyStatus').textContent = t; },
+  fatal(t) { toast(t); leave(); },
+  open() { g.link.send({ t: 'hello', name: myName() }); },
+  lost() {
+    g.connected = false;
+    g.showing = false;
+    epoch++; // the host tells us where the game is once we are back
+    if (document.body.dataset.screen === 'lobby') $('lobbyHint').textContent = 'Connection lost. Getting you back in…';
+    else { resetScene(); refresh(); }
+  },
+  message(m) {
+    switch (m.t) {
+      case 'state': return onState(m);
+      case 'lock': return onLock(m);
+      case 'result': return onResult(m);
+      case 'react':
+        if (REACTIONS.includes(m.e) && player(m.id) && document.body.dataset.screen === 'game') emoji(m.e, m.id);
+        return;
+      case 'full': toast(`That room is full. It holds ${MAX_PLAYERS} players.`); return leave();
+      case 'bye': toast('The host closed the room.'); return leave();
+    }
+  },
+};
 
-const int = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
-
-function handlers() {
-  return {
-    ready(code) {
-      $('roomCode').textContent = code;
-      $('shareBlock').hidden = false;
-      if (!g.connected) $('lobbyStatus').textContent = 'Waiting for your friend. Send them the link or this code.';
-    },
-    status(text) { if (document.body.dataset.screen === 'lobby') $('lobbyStatus').textContent = text; },
-    fatal(text) { toast(text); leave(); },
-    open(isNew) {
-      if (g.role === 'guest') link.send({ t: 'hello', name: myName() });
-      else if (isNew) { g.rid++; g.myScore = g.opScore = 0; }
-    },
-    lost() {
-      g.connected = false;
-      epoch++; // the round restarts once they are back
-      g.phase = 'wait';
-      shout('');
-      stage?.idle();
-      refresh();
-    },
-    message(m) {
-      switch (m.t) {
-        case 'hello':
-          if (g.role !== 'host') return;
-          g.opName = cleanName(m.name);
-          return hostSync();
-        case 'sync':
-          if (g.role !== 'guest' || !int(m.target, 99) || !int(m.host, 99) || !int(m.guest, 99) || !Number.isInteger(m.rid)) return;
-          Object.assign(g, { opName: cleanName(m.name), target: m.target, rid: m.rid, myScore: m.guest, opScore: m.host });
-          return begin();
-        case 'commit':
-          if (m.rid !== g.rid || g.theirs.hash || typeof m.hash !== 'string') return;
-          g.theirs.hash = m.hash;
-          tryReveal();
-          if (g.phase === 'pick') refresh();
-          return;
-        case 'reveal': return onReveal(m);
-        case 'rematch':
-          g.theyWant = true;
-          if (g.phase === 'over') refresh();
-          return tryRematch();
-        case 'react':
-          if (REACTIONS.includes(m.e)) emoji(m.e, 'op');
-          return;
-        case 'full': toast('That room already has two players.'); return leave();
-        case 'bye': toast(`${g.opName} left the game.`); return leave();
-      }
-    },
-  };
-}
-
-function start(role, target, open) {
-  if (!crypto.subtle) return toast('Open this page over HTTPS to play.');
+/** Begin a new game; returns handlers that go quiet once that game has ended. */
+function start() {
+  if (!crypto.subtle) { toast('Open this page over HTTPS to play.'); return null; }
   localStorage.setItem('name', $('name').value.trim());
-  link?.close();
+  shutdown();
+  const game = (g = freshGame());
+  $('rosterBlock').hidden = $('shareBlock').hidden = true;
+  $('roomCode').textContent = '';
+  $('roster').replaceChildren();
+  return Object.fromEntries(Object.entries(handlers).map(([k, fn]) => [k, (...a) => { if (g === game) fn(...a); }]));
+}
+function shutdown() {
   epoch++;
-  g = freshGame(role, target);
-  // A link can still deliver a last message after its game has ended; ignore those.
-  const game = g;
-  const live = Object.entries(handlers()).map(([k, fn]) => [k, (...args) => { if (g === game) fn(...args); }]);
-  link = open(Object.fromEntries(live));
+  if (!g) return;
+  g.room?.close();
+  g.link?.close();
+  g.close.forEach((x) => x.close());
+  g = null;
 }
 function leave() {
-  link?.close();
-  link = null;
-  epoch++;
-  g = null;
-  shout('');
-  stage?.idle();
+  shutdown();
+  resetScene();
+  stage?.setPlayers([0, 1], 0);
   history.replaceState(null, '', location.pathname);
   setInvite('');
   screen('home');
 }
 
 // ---------- Wiring ----------
+const home = createHome({ aim: () => { if (document.body.dataset.screen === 'home') stage?.aim(); } });
+/** Opened from an invite link: go straight to the join card, with the code filled in. */
 function setInvite(code) {
-  $('inviteBlock').hidden = !code;
-  $('createBlock').hidden = !!code;
-  $('inviteText').hidden = !code;
-  $('inviteText').textContent = code ? `You've been challenged in room ${code}.` : '';
+  $('code').value = code;
+  $('joinBig').textContent = code || 'Code';
+  $('joinSub').textContent = code ? "you've been challenged" : "from a friend's invite";
+  if (code) home.show('join');
 }
 const chosenTarget = () => Number(document.querySelector('[name=target]:checked').value);
 
 function join(code) {
   if (code.length !== 5) return toast('Room codes have 5 characters.');
-  $('shareBlock').hidden = true;
+  const h = start();
+  if (!h) return;
   $('lobbyStatus').textContent = `Connecting to room ${code}…`;
   screen('lobby');
-  start('guest', 3, (h) => joinRoom(code, h));
+  g.code = code;
+  g.link = joinRoom(code, h);
 }
-$('create').onclick = () => {
-  $('shareBlock').hidden = true;
+function create() {
+  const h = start();
+  if (!h) return;
+  const game = g;
   $('lobbyStatus').textContent = 'Setting up your room…';
   screen('lobby');
-  start('host', chosenTarget(), hostRoom);
+  g.room = new Room(chosenTarget());
+  g.link = localSeat(g.room, 'host', myName(), h);
+  g.close.push(hostRoom(g.room, {
+    status: (t) => { if (g === game && !g.code) $('lobbyStatus').textContent = t; },
+    fatal: h.fatal,
+    ready(code) {
+      if (g !== game || g.code) return;
+      g.code = code;
+      if (g.phase === 'lobby' && g.players.length) showLobby();
+    },
+  }));
+}
+function practise() {
+  const h = start();
+  if (!h) return;
+  const { room } = Object.assign(g, { room: new Room(chosenTarget()) });
+  g.link = localSeat(room, 'host', myName(), { message: (m) => { if (m.phase !== 'lobby') h.message(m); } });
+  g.close.push(addBot(room));
+  setTimeout(() => room.start(), 20);
+}
+$('panel').onsubmit = (e) => {
+  e.preventDefault();
+  const card = document.querySelector('.mode[aria-current=true]').dataset.card;
+  if (card === 'create') create();
+  if (card === 'join') join(cleanCode($('code').value));
+  if (card === 'practise') practise();
 };
-$('joinForm').onsubmit = (e) => { e.preventDefault(); join(cleanCode($('code').value)); };
 const invited = cleanCode(new URLSearchParams(location.search).get('room') || '');
-$('accept').onclick = () => join(invited);
-$('ownRoom').onclick = () => { history.replaceState(null, '', location.pathname); setInvite(''); };
-$('practice').onclick = () => start('host', chosenTarget(), botRoom);
 $('cancel').onclick = $('leave').onclick = leave;
-$('rematch').onclick = () => {
-  if (g.iWant) return;
-  g.iWant = true;
-  link.send({ t: 'rematch' });
-  refresh();
-  tryRematch();
+$('start').onclick = $('rematch').onclick = () => {
+  if (g.players.filter((p) => p.online).length < 2) return toast('Nobody else is connected right now.');
+  g.room.start();
 };
 
 const canShare = !!navigator.share && matchMedia('(pointer: coarse)').matches;
 if (canShare) $('share').textContent = 'Send invite link';
 $('share').onclick = async () => {
-  const url = `${location.origin}${location.pathname}?room=${$('roomCode').textContent}`;
+  const url = `${location.origin}${location.pathname}?room=${g.code}`;
   try {
-    if (canShare) await navigator.share({ title: 'Stone Paper Scissors', text: 'Stone paper scissors. You and me, now.', url });
-    else { await navigator.clipboard.writeText(url); toast('Link copied. Send it to your friend.'); }
+    if (canShare) await navigator.share({ title: 'Stone Paper Scissors', text: 'Stone paper scissors. Come and play.', url });
+    else { await navigator.clipboard.writeText(url); toast('Link copied. Send it to your friends.'); }
   } catch (e) {
     if (e.name !== 'AbortError') toast(url);
   }
@@ -311,8 +434,7 @@ let lastReact = 0;
 for (const b of reactButtons) b.onclick = () => {
   if (!g?.connected || Date.now() - lastReact < 400) return;
   lastReact = Date.now();
-  emoji(b.textContent, 'me');
-  link.send({ t: 'react', e: b.textContent });
+  g.link.send({ t: 'react', e: b.textContent });
 };
 const muteLabel = () => { $('mute').textContent = isMuted() ? 'Sound off' : 'Sound on'; };
 $('mute').onclick = () => { toggleMute(); muteLabel(); };
@@ -321,11 +443,41 @@ muteLabel();
 $('name').value = localStorage.getItem('name') || '';
 setInvite(invited);
 
-// Babylon.js is the heavy part, so load it after the menu is on screen.
-import('./stage.js').then((m) => m.createStage($('stage'))).then((s) => {
+// ---------- Background ----------
+const SCENE_NAMES = { cave: 'Cave', garden: 'Garden', crowd: 'Crowd' };
+let sceneName = SCENE_NAMES[localStorage.getItem('scene')] ? localStorage.getItem('scene') : 'garden';
+function labelScene() {
+  document.body.dataset.scene = sceneName;
+  $('scene').textContent = $('sceneBig').textContent = SCENE_NAMES[sceneName];
+  for (const b of document.querySelectorAll('[data-pick]')) b.setAttribute('aria-pressed', b.dataset.pick === sceneName);
+  document.querySelector(`[name=scene][value=${sceneName}]`).checked = true;
+}
+function changeScene(name) {
+  if (name === sceneName) return;
+  sceneName = name;
+  localStorage.setItem('scene', name);
+  labelScene();
+  stage?.setScene(sceneName); // revealed by a depth scan, near to far
+}
+for (const r of document.querySelectorAll('[name=scene]')) r.onchange = () => changeScene(r.value);
+for (const b of document.querySelectorAll('[data-pick]')) b.onclick = () => changeScene(b.dataset.pick);
+$('scene').onclick = () => {
+  const all = Object.keys(SCENE_NAMES);
+  changeScene(all[(all.indexOf(sceneName) + 1) % all.length]);
+};
+labelScene();
+
+// Three.js is the heavy part, so load it after the menu is on screen.
+import('./stage.js').then(async (m) => {
+  const s = await m.createStage($('stage'), onLayout, heroSpot, sceneName);
   stage = s;
+  accents = m.ACCENTS;
+  s.setMode(document.body.dataset.screen === 'game' ? 'game' : 'hero', document.body.dataset.screen === 'home');
   for (const b of moveButtons) b.querySelector('img').src = s.images[b.dataset.move];
-  if (g?.phase === 'locked') s.preview(g.mine.move);
+  if (!g?.players.length) return;
+  if (g.phase === 'lobby') return showLobby();
+  seatHands();
+  if (g.phase === 'pick' && g.mine) s.preview(g.mine.move);
 }).catch((e) => {
   console.error(e);
   toast("3D hands couldn't load on this device. You can still play.");

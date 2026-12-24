@@ -1,6 +1,12 @@
 # Stone Paper Scissors
 
-Two-player stone paper scissors with 3D hands (Babylon.js). One player creates a room and sends the link; the other opens it and plays.
+Stone paper scissors for 2 to 10 friends, with soft opal hands in Three.js. One player creates a room and sends the link; everyone else opens it and plays.
+
+- **Two players:** a face-off, one point per win.
+- **Three to ten:** hands in a circle, one point for every player you beat. Each round has a 20 second timer, and a tie for first plays on.
+- **Finishing moves:** scissors slice the whole page, paper swallows it and gets crumpled up, stone shatters the other hand.
+- **Home:** swipe between the cards, tap one to open it. The ring of dots shows which card you're on.
+- **Backgrounds:** Cave, Garden and Crowd. Each player picks their own.
 
 ## Run it
 
@@ -9,19 +15,17 @@ npm install
 npm run dev
 ```
 
-To try both players on one computer, open the invite link in a second browser window.
+To try several players on one computer, open the invite link in more windows. `npm test` checks the rules.
 
 ## Deploy to Vercel
 
-1. Push this folder to a GitHub repository.
-2. In Vercel, choose **Add New > Project** and import the repository. It detects Vite; leave the settings as they are.
-3. Press **Deploy**.
-
-Or, from this folder, run `npx vercel --prod`.
+Import the repository in Vercel (**Add New > Project**), leave the settings as they are and press **Deploy**. Every push to `main` then updates the site.
 
 ## How multiplayer works
 
-The browsers talk directly to each other over WebRTC, so there is no backend or database. PeerJS's free public server introduces the two players, and relays traffic if a direct connection is impossible. That service has no uptime guarantee. To use your own [PeerServer](https://github.com/peers/peerjs-server), set these in Vercel and redeploy:
+The room runs in its creator's browser and the others connect to it over WebRTC, so there is no backend or database. If the creator closes or reloads the page, the room ends; anyone else can drop out and rejoin with their score.
+
+PeerJS's free public server introduces the players, and relays traffic if a direct connection is impossible. It has no uptime guarantee. To use your own [PeerServer](https://github.com/peers/peerjs-server), set these in Vercel and redeploy:
 
 | Variable | Example |
 | --- | --- |
@@ -30,15 +34,19 @@ The browsers talk directly to each other over WebRTC, so there is no backend or 
 | `VITE_PEER_PATH` | `/` |
 | `VITE_PEER_SECURE` | `true` |
 
-Each browser sends a hash of its move first, and the real move only after both hashes have arrived, so neither player can peek.
+Everyone sends a hash of their move first. The real moves are sent only once all the hashes are in, and every browser checks them, so nobody can peek or switch.
 
 The page must be served over HTTPS (Vercel does this) or from `localhost`.
 
 ## Files
 
-- `src/main.js`: screens and game flow
-- `src/net.js`: rooms, reconnecting, computer opponent
-- `src/stage.js`: 3D hands, poses and animation
-- `src/rules.js`: who beats what
-
-The hand model is from [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles) (MIT, licence in `public/models`).
+- `src/main.js`: screens and what each player sees
+- `src/home.js`: the home screen's dot ring and card carousel
+- `src/room.js`: the match itself: rounds, scores, timers
+- `src/net.js`: connections, reconnecting, computer opponent
+- `src/stage.js`: hands, poses, throws and finishing moves
+- `src/handshape.js`, `src/materials.js`: the hand model and its opal, stone, paper and steel looks
+- `src/environments.js`: the three backgrounds
+- `src/people.js`: the dabbing figures
+- `src/fx.js`: full-page finishing moves
+- `src/surge.js`: the fluid, power-up and scan light effects

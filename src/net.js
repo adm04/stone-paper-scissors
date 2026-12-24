@@ -1,8 +1,8 @@
 import { Peer } from 'peerjs';
 import { MOVES, commitment, randomId } from './rules.js';
 
-// Every transport has the same shape: { send(msg), close() } and reports through
-// handlers: { ready, open, message, lost, full, status, fatal }.
+// The room's creator runs the Room and every guest connects to them.
+// A link is { send(msg), close() }.
 
 const PREFIX = 'stone-paper-scissors-';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no look-alike characters
@@ -58,9 +58,11 @@ function monitor(conn, h, onLost) {
   };
 }
 
-export function hostRoom(h) {
+/** Puts `room` online. Calls h.ready(code) once it can be joined. */
+export function hostRoom(room, h) {
   let code = newCode();
-  let peer, live = null, liveCid = null, closed = false, registered = false;
+  let peer, closed = false, registered = false;
+  const wires = new Map(); // client id -> its current connection
 
   function start() {
     peer = new Peer(PREFIX + code, peerOptions);
@@ -71,18 +73,26 @@ export function hostRoom(h) {
       else if (!registered) h.status("Can't reach the matchmaking server. Retrying…");
     });
     peer.on('connection', (conn) => {
-      const cid = conn.metadata?.cid;
-      if (live && cid !== liveCid) {
-        conn.on('open', () => { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 500); });
-        return;
-      }
+      const cid = String(conn.metadata?.cid || '');
       conn.on('open', () => {
-        if (closed) return conn.close();
-        live?.drop();
-        const isNew = cid !== liveCid;
-        liveCid = cid;
-        const mine = (live = monitor(conn, h, () => { if (live === mine) { live = null; h.lost(); } }));
-        h.open(isNew);
+        if (closed || !cid) return conn.close();
+        let seat = null;
+        const wire = monitor(conn, {
+          message(m) {
+            if (seat) return seat.message(m);
+            if (m.t !== 'hello') return;
+            seat = room.join(cid, m.name, wire.send);
+            if (!seat) {
+              wire.send({ t: 'full' });
+              return setTimeout(wire.drop, 500);
+            }
+            wires.get(cid)?.drop();
+            wires.set(cid, wire);
+          },
+        }, () => {
+          if (wires.get(cid) === wire) wires.delete(cid);
+          seat?.lost();
+        });
       });
     });
   }
@@ -96,12 +106,10 @@ export function hostRoom(h) {
   const timer = setInterval(keep, 2500);
   document.addEventListener('visibilitychange', keep);
   return {
-    send: (m) => live?.send(m),
     close() {
       closed = true;
       clearInterval(timer);
       document.removeEventListener('visibilitychange', keep);
-      live?.send({ t: 'bye' });
       setTimeout(() => peer.destroy(), 200);
     },
   };
@@ -129,7 +137,7 @@ export function joinRoom(code, h) {
       if (closed || pending !== conn) return conn.close();
       pending = null;
       live = monitor(conn, h, () => { live = null; if (!closed) h.lost(); });
-      h.open(false);
+      h.open();
     });
     conn.on('close', () => { if (pending === conn) pending = null; });
   }
@@ -158,21 +166,30 @@ export function joinRoom(code, h) {
   };
 }
 
-/** Computer opponent that speaks the same protocol as a real guest. */
-export function botRoom(h) {
-  let closed = false, throwing = null;
-  const reply = (m, ms) => setTimeout(() => !closed && h.message(m), ms);
-  setTimeout(() => { if (!closed) { h.open(true); reply({ t: 'hello', name: 'Computer' }, 0); } }, 0);
-  return {
-    async send(m) {
-      if (m.t === 'commit') {
+/** A seat in a room running in this same page. */
+export function localSeat(room, cid, name, h) {
+  let seat;
+  let closed = false;
+  const later = (fn) => setTimeout(() => !closed && fn(), 0);
+  later(() => { seat = room.join(cid, name, (m) => later(() => h.message(m))); });
+  return { send: (m) => later(() => seat?.message(m)), close() { closed = true; } };
+}
+
+/** Computer opponent: an ordinary player that picks at random. */
+export function addBot(room) {
+  let id, rid = 0, mine;
+  const link = localSeat(room, 'bot', 'Computer', {
+    async message(m) {
+      if (m.t === 'state') {
+        id = m.you;
+        if (m.phase !== 'pick' || m.rid === rid) return;
+        rid = m.rid;
         const move = MOVES[crypto.getRandomValues(new Uint32Array(1))[0] % 3];
-        const nonce = randomId();
-        throwing = { move, nonce };
-        reply({ t: 'commit', rid: m.rid, hash: await commitment('guest', m.rid, move, nonce) }, 350);
-      } else if (m.t === 'reveal') reply({ t: 'reveal', rid: m.rid, ...throwing }, 0);
-      else if (m.t === 'rematch') reply({ t: 'rematch' }, 300);
+        mine = { rid, move, nonce: randomId() };
+        const hash = await commitment(id, rid, move, mine.nonce);
+        setTimeout(() => link.send({ t: 'commit', rid: m.rid, hash }), 600);
+      } else if (m.t === 'lock') link.send({ t: 'reveal', ...mine });
     },
-    close() { closed = true; },
-  };
+  });
+  return link;
 }
