@@ -1,20 +1,45 @@
-# Stone Paper Scissors
+<p align="center"><img src="docs/banner.webp" alt="Stone, paper, scissors. 2 to 10 friends. One link. Throw hands." width="100%" /></p>
 
-Stone paper scissors for 2 to 10 friends, with soft opal hands in Three.js. One player creates a room and sends the link; everyone else opens it and plays.
+<p align="center">
+  <a href="https://stone-paper-scissors-adm.vercel.app"><img alt="Play now" src="docs/badge-play.svg" /></a>
+  <img alt="2 to 10 players" src="docs/badge-players.svg" />
+  <img alt="3D hands" src="docs/badge-hands.svg" />
+  <img alt="Peer to peer" src="docs/badge-peer.svg" />
+  <img alt="No sign-up" src="docs/badge-free.svg" />
+</p>
 
-**Play it:** https://stone-paper-scissors-adm.vercel.app
+<p align="center">
+  <img src="docs/sticker-rock.webp" alt="Stone sticker" width="150" />
+  <img src="docs/sticker-paper.webp" alt="Paper sticker" width="150" />
+  <img src="docs/sticker-scissors.webp" alt="Scissors sticker" width="150" />
+</p>
 
-- **Two players:** a face-off, one point per win.
-- **Three to ten:** hands in a circle, one point for every player you beat. Each round has a 20 second timer, and a tie for first plays on.
-- **Practise:** play against the computer.
-- **Quick rounds:** once the hands are shown, tap a move to lock it in for the next round, or tap the screen after the result to move on. In a room, the next round starts at once when everyone taps; otherwise it waits until the finish has had time to play.
-- **Quick messages:** ggs, ggwp, lol, sed :'( and emoji during a match.
-- **Finishing moves:** scissors slice the whole page, paper swallows it, wraps up the stone and goes in the dustbin, stone shatters the other hand and the screen with it.
-- **Home:** swipe between the cards, tap one to open it. The ring of dots shows which card you're on. The 3D hand leans towards the mouse, spins when dragged and changes pose when tapped.
-- **Backgrounds:** Moon garden, Flower garden, Volcano, Underwater, Beach, Cave and Crowd. Each player picks their own. A rough picture shows first and sharpens in place, and the last few stay ready.
-- **Monthly competition:** join by name from the Competition card. From then on your matches with friends count, medals go to the top three, and a new competition starts every month (UTC). The trophy on the home screen shows the leaderboard. The first competition opens on 27 December 2026 at 11:30 UTC: the card counts down to it, and people can join before then (`START` in `src/board.js`).
+<p align="center"><b>Stone paper scissors for 2 to 10 friends, with soft opal hands in 3D.</b><br />Create a room, send the link, throw hands. No app and no sign-up.</p>
 
-## Run it
+## 📱 How it looks
+
+| Pick a card | Share the code | Throw | Win |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/home.webp" alt="Home screen with the ring of dots and the cards" width="200" /> | <img src="docs/lobby.webp" alt="Room lobby on the beach at dusk" width="200" /> | <img src="docs/match.webp" alt="A match under water" width="200" /> | <img src="docs/win.webp" alt="Stone smashes scissors and the screen in front of a volcano" width="200" /> |
+
+## ✨ What's in it
+
+| | |
+| --- | --- |
+| ✊ **Two players** | A face-off, one point per win. First to 3, 5, 10 or 20. |
+| 👥 **Three to ten** | Hands in a circle, one point for every player you beat. Each round has a 20 second timer, and a tie for first plays on. |
+| 🤖 **Practise** | Play against the computer. |
+| 💥 **Finishing moves** | Scissors slice the whole page. Paper wraps up the stone and bins it. Stone shatters the other hand, and the screen with it. |
+| ⚡ **Quick rounds** | Once the hands are shown, tap a move to lock it in for the next round, or tap the screen after the result to move on. In a room, the next round starts at once when everyone taps. |
+| 💬 **Quick messages** | ggs, ggwp, lol, sed :'( and 😂 😤 😱 🔥 |
+| 🌋 **7 backgrounds** | Moon garden, Flower garden, Volcano, Underwater, Beach, Cave and Crowd. Each player picks their own. |
+| 🖐️ **A hand to play with** | On the home screen it leans towards the mouse, spins when dragged and changes pose when tapped. |
+| 🏆 **Monthly competition** | Join by name, and your matches with friends count. Medals 🥇🥈🥉 go to the top three, and it starts afresh every month (UTC). |
+
+> [!NOTE]
+> The first competition opens on **27 December 2026 at 11:30 UTC**. The card counts down to it, and people can join before then (`START` in `src/board.js`).
+
+## 🚀 Run it
 
 ```bash
 npm install
@@ -23,17 +48,17 @@ npm run dev
 
 To try several players on one computer, open the invite link in more windows. `npm test` checks the rules.
 
-## Deploy to Vercel
+## ▲ Deploy to Vercel
 
 Import the repository in Vercel (**Add New > Project**), leave the settings as they are and press **Deploy**. Every push to `main` then updates the site.
 
-### Switch on the leaderboard
+### 🏆 Switch on the leaderboard
 
 It needs a small Redis database. In the Vercel project open **Storage**, create an **Upstash for Redis** database (the free plan is enough) and connect it to this project. That sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Then redeploy. Without it the game works as usual and the leaderboard says it is off, and nobody can join the competition.
 
 Players report their own results, so it is meant for friends, not for prizes.
 
-## How multiplayer works
+## 🔗 How multiplayer works
 
 The room runs in its creator's browser and the others connect to it over WebRTC, so the match itself needs no backend or database. If the creator closes or reloads the page, the room ends; anyone else can drop out and rejoin with their score.
 
@@ -50,11 +75,10 @@ Everyone sends a hash of their move first. The real moves are sent only once all
 
 The page must be served over HTTPS (Vercel does this) or from `localhost`.
 
-## Credits
+## 🗂️ Files
 
-Designed and developed by ADM. Third-party work is listed in `THIRD_PARTY_NOTICES.md`.
-
-## Files
+<details>
+<summary>What each file does</summary>
 
 - `api/leaderboard.js`, `src/board.js`: the leaderboard, on the server and on the page
 - `src/main.js`: screens and what each player sees
@@ -73,3 +97,9 @@ Designed and developed by ADM. Third-party work is listed in `THIRD_PARTY_NOTICE
 - `src/fx.js`: full-page finishing moves
 - `src/surge.js`: the fluid, power-up and scan light effects
 - `src/warp.js`, `src/metal.js`: the jump into a match and the liquid metal buttons, adapted from [ThreeUI](https://github.com/MengTo/threeui) (see `THIRD_PARTY_NOTICES.md`)
+
+</details>
+
+---
+
+<p align="center">Designed and developed by <b><i>ADM</i></b><br /><sub>Third-party work is listed in <a href="THIRD_PARTY_NOTICES.md">THIRD_PARTY_NOTICES.md</a></sub></p>

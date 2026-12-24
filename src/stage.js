@@ -477,7 +477,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
       hero.root.position.set(0, 0, 0);
       hero.root.scale.setScalar(1);
       hero.body.rotation.set(16 * RAD, 0, 0);
-      camera.position.set(0.02, move === 'rock' ? 0.22 : 0.68, move === 'rock' ? 2.6 : 3.5);
+      camera.position.set(move === 'paper' ? -0.2 : 0.02, move === 'rock' ? 0.22 : 0.68, move === 'rock' ? 2.6 : 3.5);
       camera.rotation.set(0, 0, 0);
       renderer.render(scene, camera);
       const c = document.createElement('canvas');
