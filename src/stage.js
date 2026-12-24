@@ -5,6 +5,7 @@ import { SCENES, FOV, DEPTH } from './environments.js';
 import { Person } from './people.js';
 import { noise } from './noise.js';
 import { Sheet, Dustbin } from './bin.js';
+import { Warp, ARRIVE } from './warp.js';
 import { BEATS } from './rules.js';
 
 export { ACCENTS };
@@ -237,9 +238,10 @@ function freeze(hand, pose) {
 
 /**
  * @param onLayout called with { ring, cx, cy, r, labels: { id: {x, y} } } in CSS pixels
+ * @param onStep called with 0..1 as the work gets done
  * @param heroSpot returns { x, y, size } in CSS pixels: where the menu wants the big hand
  */
-export async function createStage(canvas, onLayout, heroSpot, sceneName) {
+export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep = () => {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -253,7 +255,14 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
   scene.add(key);
 
   const bumpy = (amp, f) => (x, y, z) => (noise(x * f + 9, y * f, z * f) - 0.5) * amp;
-  const shapes = { soft: buildHand(0.029), rock: buildHand(0.115, bumpy(0.13, 5)), paper: buildHand(0.07, bumpy(0.05, 7)), crowd: buildHand(0.075) };
+  const step = (x) => { onStep(x); return new Promise((r) => setTimeout(r)); };
+  await step(0.3);
+  const shapes = { soft: buildHand(0.029) };
+  await step(0.5);
+  shapes.rock = buildHand(0.115, bumpy(0.13, 5));
+  shapes.paper = buildHand(0.07, bumpy(0.05, 7));
+  shapes.crowd = buildHand(0.075);
+  await step(0.62);
   const element = elements();
 
   const stage = new Group();
@@ -268,30 +277,33 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
   dim.dispose();
   const built = {};
   let env = null, envName = null;
-  // Scenery is drawn into a texture at reduced size, a third as often as the hands. That keeps
+  // Scenery is drawn into a texture at reduced size, every other frame. That keeps
   // phones cool, and the slight softness puts the focus on the hands.
-  const world = new THREE.Scene(), worldCam = new THREE.PerspectiveCamera(FOV, 1, 0.5, 60);
+  const world = new THREE.Scene(), worldCam = new THREE.PerspectiveCamera(FOV, 1, 0.5, 450);
   worldCam.position.z = DEPTH;
   world.environment = scene.environment;
   const painted = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2, depthTexture: new THREE.DepthTexture(4, 4) });
   const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false,
-    uniforms: { map: { value: painted.texture }, depth: { value: painted.depthTexture }, scan: { value: 99 }, hide: { value: 0 }, near: { value: worldCam.near }, far: { value: worldCam.far }, dim: { value: 0 }, tint: { value: new THREE.Color('#9fc4ff') }, px: { value: new THREE.Vector2() } },
+    uniforms: { map: { value: painted.texture }, depth: { value: painted.depthTexture }, scan: { value: 1 }, hide: { value: 0 }, near: { value: worldCam.near }, far: { value: worldCam.far }, dim: { value: 0 }, tint: { value: new THREE.Color('#9fc4ff') }, px: { value: new THREE.Vector2() } },
     vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `varying vec2 u; uniform sampler2D map, depth; uniform float dim, scan, hide, near, far; uniform vec3 tint; uniform vec2 px;
       float dist(vec2 p){ return near * far / (far - texture2D(depth, p).r * (far - near)); }
       void main(){
         vec3 c = texture2D(map, u).rgb;
-        if (scan < 90.) {
-          // Light washes through the scene by distance, so it bends around every rock and stem.
-          float d = min(dist(u), 26.), e = abs(dist(u + 1.5 / px) - dist(u - 1.5 / px));
-          float gap = d - scan;
-          float line = exp(-gap * gap * 30.), glow = exp(-max(-gap, 0.) * 1.1) * step(gap, 0.);
-          vec2 cell = fract(u * px / 7.) - .5;
-          float dots = smoothstep(.32, .12, length(cell)), outline = smoothstep(.15, .9, e);
-          float done = smoothstep(26., 20., scan);
-          c *= mix(1., smoothstep(.3, -.3, gap), hide);
-          c += tint * (line * .85 + glow * (dots * .5 + outline * .55 + .05)) * done;
+        if (scan < 1.) {
+          // Light washes through the scene by distance, so it bends around every rock and stem. Distances are
+          // compared on a log scale: the front then crosses the picture at an even pace, near or far.
+          vec2 e = 1.2 / px; float l = dist(u - vec2(e.x, 0.)), r = dist(u + vec2(e.x, 0.)), a = dist(u - vec2(0., e.y)), b = dist(u + vec2(0., e.y));
+          float d = log(min((dist(u) * 2. + l + r + a + b) / 6., 100.)), front = mix(1.1, 5.9, scan), gap = d - front, behind = max(-gap, 0.);
+          float shape = clamp((abs(log(r / l)) + abs(log(b / a))) * 2.2, 0., 1.);
+          float lit = smoothstep(.1, -.06, gap), tail = lit * exp(-behind * 2.6), line = exp(-gap * gap * 260.) * .8 + exp(-gap * gap * 26.) * .34;
+          float rings = d * 13., near_ = abs(fract(rings) - .5) / max(fwidth(rings), .001), contour = smoothstep(1.4, .3, near_) * smoothstep(.9, .3, fwidth(rings));
+          vec2 cell = fract(u * px / 8.) - .5; float dots = smoothstep(.3, .1, length(cell));
+          float air = smoothstep(4.65, 4.4, d);
+          float ends = smoothstep(0., .06, scan) * smoothstep(1., .86, scan);
+          c *= mix(1., mix(.0, 1., smoothstep(.22, -.5, gap)), hide);
+          c += tint * (line * mix(.18, 1., air) + tail * (contour * .5 + dots * .16 + shape * .7 + .06) * mix(.06, 1., air)) * ends;
         }
         gl_FragColor = vec4(c * dim, 1.);
         #include <tonemapping_fragment>
@@ -302,22 +314,24 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
   backdrop.position.z = -60;
   camera.add(backdrop);
   scene.add(camera);
-  let stale = 0, scanning = 99, gloom = 0, gloomGoal = 0.17; // the home screen keeps the scenery in the dark
+  let stale = 0, scanning = 1, scanTime = 2.6, gloom = 0, gloomGoal = 0.17; // the home screen keeps the scenery in the dark
   const seen = backdrop.material.uniforms;
   /** Sweep a sheet of light from the camera into the distance. `reveal` keeps what it hasn't reached dark. */
-  function depthScan(reveal) {
+  function depthScan(reveal, seconds = 2.6) {
     if (calm) return;
-    scanning = 3;
+    scanning = 0;
+    scanTime = seconds;
     seen.hide.value = reveal ? 1 : 0;
   }
   function showScene(name) {
-    if (!SCENES[name]) name = 'cave';
-    built[name] ??= SCENES[name](crowdShapes);
+    if (!SCENES[name]) name = 'garden';
+    const [make, tint] = SCENES[name];
+    built[name] ??= make(crowdShapes);
     env?.group.removeFromParent();
     env = built[name];
     envName = name;
     world.add(env.group);
-    seen.tint.value.set({ cave: '#8dfcc8', garden: '#9fc4ff', crowd: '#7d9bff' }[name]);
+    seen.tint.value.set(tint);
     depthScan(true);
     stale = 0;
     layout();
@@ -325,6 +339,8 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
 
   let shake = 0, camX = 0, camY = 0, camZ = 14, zoom = 1, zoomGoal = 1;
   let view = { w: 7, h: 4 }; // world units visible in the free part of the screen
+  let sized = '', every = 2;
+  const warp = new Warp();
   let props = [], shards = [], people = [], crowd = null;
 
   /** Point the camera so the big hand lands where the menu wants it. */
@@ -338,8 +354,12 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
 
   function layout() {
     const w = innerWidth, h = innerHeight;
-    renderer.setPixelRatio(ratio);
-    renderer.setSize(w, h, false);
+    // Resizing wipes the picture, so only do it when the size really changed.
+    if (sized !== `${w} ${h} ${ratio}`) {
+      sized = `${w} ${h} ${ratio}`;
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(w, h, false);
+    }
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     const n = order.length, ring = n > 2, tall = w < h;
@@ -381,12 +401,12 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
     }
     camZ = (perPx * h) / 2 / Math.tan((FOV * RAD) / 2);
     if (env) {
-      env.layout(w / h);
       worldCam.aspect = w / h;
       worldCam.updateProjectionMatrix();
       const k = Math.min(ratio * 0.7, 1.2);
       painted.setSize(Math.round(w * k), Math.round(h * k));
       seen.px.value.set(painted.width, painted.height);
+      env.layout(w / h, renderer, painted.width, painted.height);
       const tallness = 2 * 60 * Math.tan((FOV * RAD) / 2) * 1.03;
       backdrop.scale.set(tallness * (w / h), tallness, 1);
       stale = 0;
@@ -422,7 +442,9 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
     return out;
   }
   const images = portraits();
+  await step(0.74);
   showScene(sceneName);
+  await step(0.86);
 
   // Compile the elements now, so transforming never stutters.
   for (const [move, mat] of Object.entries(element)) {
@@ -431,6 +453,8 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
     renderer.compile(scene, camera);
   }
   hero.become('soft', hero.skin);
+  renderer.compile(warp.scene, warp.camera);
+  await step(0.95);
   addEventListener('resize', layout);
 
   let heroAt = 0, heroStep = 0, slow = 0, frames = 0, last = performance.now(), time = 0;
@@ -443,6 +467,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
     // Drop the resolution once or twice on phones that can't keep up.
     if (real < 0.25) { frames++; slow += real; }
     if (frames === 90) {
+      if (slow / frames > 0.03) every = 3;
       if (slow / frames > 0.03 && ratio > 1) { ratio = Math.max(1, ratio - 0.5); layout(); }
       frames = slow = 0;
     }
@@ -466,20 +491,27 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
     zoom = lerp(zoom, zoomGoal, 1 - Math.exp(-7 * dt));
     shake *= Math.exp(-6 * dt);
     camera.position.set(camX + Math.sin(time * 71) * shake, camY / zoom + Math.cos(time * 63) * shake, camZ / zoom);
-    if (stale % 3 === 0 && !(calm && stale > 9)) {
+    if (stale % every === 0 && !(calm && stale > 9)) {
       env.update(time);
       renderer.setRenderTarget(painted);
       renderer.render(world, worldCam);
       renderer.setRenderTarget(null);
     }
     stale++;
-    if (scanning < 90) scanning = scanning > 26 ? 99 : scanning + dt * (6 + scanning * 0.75);
-    seen.scan.value = scanning;
+    if (scanning < 1) scanning = Math.min(scanning + dt / scanTime, 1);
+    // Eases in and out, so the light neither starts nor stops with a jerk.
+    seen.scan.value = scanning * 0.35 + scanning * scanning * (3 - 2 * scanning) * 0.65;
     gloom += (gloomGoal - gloom) * (1 - Math.exp(-dt * 5));
     seen.dim.value = gloom;
     // The backdrop hangs in front of the camera: let it drift a little with zoom and shake.
     backdrop.position.set(Math.sin(time * 71) * shake * -2, Math.cos(time * 63) * shake * -2, -60 / (1 + (zoom - 1) * 0.35));
-    renderer.render(scene, camera);
+    if (warp.on) warp.update(dt, innerWidth / innerHeight);
+    if (!warp.on || !warp.leaving) renderer.render(scene, camera);
+    if (warp.on) {
+      renderer.autoClear = false;
+      renderer.render(warp.scene, warp.camera);
+      renderer.autoClear = true;
+    }
   });
 
   const drop = (s) => { s.mesh.removeFromParent(); s.mesh.geometry.dispose(); };
@@ -642,7 +674,17 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
     scan: () => depthScan(false),
     /** 'hero' shows one big hand for the menus, 'game' the players' hands. */
     aim() { if (mode === 'hero') aim(); },
-    setMode(m, dark = false) { gloomGoal = dark ? 0.17 : 1; mode = m; layout(); },
+    setMode(m, dark = false) { gloomGoal = dark ? 0.2 : 1; mode = m; layout(); },
+    /** The opening: scan the whole landscape in full light. Resolves when the menu may appear. */
+    async reveal() {
+      if (calm) return;
+      const after = gloomGoal;
+      gloom = gloomGoal = 1;
+      hero.slot.visible = false;
+      depthScan(true, 3);
+      await wait(2150);
+      if (mode === 'hero') { gloomGoal = after; hero.slot.visible = true; }
+    },
     layout,
     /** ids in seat order. This player's hand always comes first: left, or at the bottom. */
     setPlayers(ids, mine) {
@@ -654,7 +696,13 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName) {
       order = next;
       layout();
     },
-    idle() { endDab(); clearShards(); zoomGoal = 1; all((h) => { h.reset(); h.pose('rock'); }); },
+    /** Jump through hyperspace. Resolves when the game comes into view. */
+    warp() {
+      if (calm) return Promise.resolve();
+      warp.start();
+      return wait(ARRIVE * 1000);
+    },
+    idle() { warp.stop(); endDab(); clearShards(); zoomGoal = 1; all((h) => { h.reset(); h.pose('rock'); }); },
     preview(move) {
       const me = hands.get(order[0]);
       me.pose(move);

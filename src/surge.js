@@ -137,14 +137,9 @@ export function surge(el, kind, color = '#7fb2ff', { ms = kind === 'power' ? 150
 let press = null;
 addEventListener('pointerdown', (e) => { press = { x: e.clientX, y: e.clientY, at: performance.now() }; }, true);
 
-/** Change the whole screen with a wave from the last tap. `swap` puts the new screen in place. */
-export function wave(swap) {
-  const recent = press && performance.now() - press.at < 900;
-  const x = recent ? press.x : innerWidth / 2, y = recent ? press.y : innerHeight * 0.85;
-  const from = document.body.dataset.screen;
-  if (calm || document.hidden) return swap();
+/** A picture of the controls now on screen, to animate away once they're gone. */
+function ghostOf(from) {
   document.querySelectorAll('.ghost').forEach((n) => n.remove());
-  // The old controls stay behind as a picture, eaten away as the wave grows.
   const ghost = document.createElement('div');
   ghost.className = 'ghost';
   ghost.inert = true;
@@ -156,6 +151,26 @@ export function wave(swap) {
     for (const e of [copy, ...copy.querySelectorAll('[id], [name]')]) { e.removeAttribute('id'); e.removeAttribute('name'); }
     ghost.append(copy);
   }
+  return ghost;
+}
+
+/** Fly forward through the controls. `swap` puts the new screen in place. */
+export function leap(swap) {
+  const ghost = ghostOf(document.body.dataset.screen);
+  ghost.classList.add('leap');
+  document.body.append(ghost);
+  setTimeout(() => ghost.remove(), 480);
+  swap();
+}
+
+/** Change the whole screen with a wave from the last tap. `swap` puts the new screen in place. */
+export function wave(swap) {
+  const recent = press && performance.now() - press.at < 900;
+  const x = recent ? press.x : innerWidth / 2, y = recent ? press.y : innerHeight * 0.85;
+  const from = document.body.dataset.screen;
+  if (calm || document.hidden) return swap();
+  // The old controls stay behind as a picture, eaten away as the wave grows.
+  const ghost = ghostOf(from);
   const lens = document.createElement('div');
   lens.className = 'lens';
   const { style, classList } = document.body;

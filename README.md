@@ -6,7 +6,7 @@ Stone paper scissors for 2 to 10 friends, with soft opal hands in Three.js. One 
 - **Three to ten:** hands in a circle, one point for every player you beat. Each round has a 20 second timer, and a tie for first plays on.
 - **Finishing moves:** scissors slice the whole page, paper swallows it, wraps up the stone and goes in the dustbin, stone shatters the other hand and the screen with it.
 - **Home:** swipe between the cards, tap one to open it. The ring of dots shows which card you're on.
-- **Backgrounds:** Cave, Garden and Crowd. Each player picks their own.
+- **Backgrounds:** Moon garden, Flower garden, Volcano, Underwater, Beach, Cave and Crowd. Each player picks their own.
 
 ## Run it
 
@@ -46,8 +46,12 @@ The page must be served over HTTPS (Vercel does this) or from `localhost`.
 - `src/net.js`: connections, reconnecting, computer opponent
 - `src/stage.js`: hands, poses, throws and finishing moves
 - `src/handshape.js`, `src/materials.js`: the hand model and its opal, stone, paper and steel looks
-- `src/environments.js`: the three backgrounds
+- `src/environments.js`: the list of backgrounds, with the moon garden, cave and crowd
+- `src/scenes/`: the realistic backgrounds. `painting.js` ray-marches a landscape once per screen size, then animates it cheaply
+- `src/loader.js`, `src/loader.worker.js`, `src/loaderart.js`: the loading picture
+- `src/flow.js`, `src/shader.js`: the moving light in the home cards, and the canvas it shares with the buttons
 - `src/people.js`: the dabbing figures
 - `src/bin.js`: the wrapping paper and the dustbin
 - `src/fx.js`: full-page finishing moves
 - `src/surge.js`: the fluid, power-up and scan light effects
+- `src/warp.js`, `src/metal.js`: the jump into a match and the liquid metal buttons, adapted from [ThreeUI](https://github.com/MengTo/threeui) (see `THIRD_PARTY_NOTICES.md`)

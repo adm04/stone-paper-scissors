@@ -76,6 +76,7 @@ export const sfx = {
     some(30, (i, r) => ping(0.02 + (i / 30) ** 1.5 * 1.15 + r * 0.05, 0.075 * (1 - i / 38)));
     some(12, (i, r) => noise(6000 + r * 4000, 4000, 0.03, { vol: 0.28, at: 0.35 + r * 0.8, type: 'highpass' }));
   },
+  warp: () => { tone(60, 520, 1.1, { type: 'sawtooth', vol: 0.05 }); tone(90, 780, 1.1, { type: 'sine', vol: 0.12 }); noise(200, 5200, 1.1, { vol: 0.5 }); noise(4200, 260, 0.7, { vol: 0.9, at: 1.05 }); },
   toss: () => noise(500, 1800, 0.4, { vol: 1.3 }),
   bin: () => { tone(170, 85, 0.22, { vol: 0.55 }); noise(900, 250, 0.16, { vol: 0.5 }); some(3, (i) => tone([410, 655, 1040][i], [400, 640, 1020][i], 0.28, { type: 'sine', vol: 0.09 })); },
   lid: () => {

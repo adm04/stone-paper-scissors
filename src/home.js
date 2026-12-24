@@ -68,10 +68,21 @@ export function createHome({ aim }) {
 
   function measure() {
     const w = innerWidth, h = innerHeight;
-    const D = clamp(h * 0.31, 130, 330), S = clamp(Math.min(w * 0.6, h * 0.295), 128, 290);
-    const top = 66, gap = clamp(h * 0.035, 10, 34);
-    const wide = Math.min(w - 32, 440);
-    box = { w, h, D, S, top, wide, cy: top + D / 2, cardY: top + D + gap, openH: clamp(h * 0.25, 110, 215) };
+    const top = h < 480 ? 50 : 60, gap = clamp(h * 0.028, 8, 30), wide = Math.min(w - 32, 440);
+    // What is left for the ring and the cards once the whole list has its place below them.
+    const LIST = 218, room = h - top - gap - 30 - LIST - 16;
+    // A screen that is wide but not tall puts the list beside the cards instead.
+    const side = room < 270 && w >= 600, fits = side || room >= 215;
+    const share = side ? h - top - gap - 34 : fits ? room : h * 0.62;
+    const D = clamp(share * 0.47, 84, 330), S = clamp(Math.min(side ? w * 0.27 : w * 0.6, (share - D) / 1.1), 100, 290);
+    const cx = side ? w * 0.27 : w / 2;
+    // Whatever is still left over is shared out above and below.
+    const spare = fits && !side ? Math.max(room - D - S * 1.1, 0) * 0.4 : 0;
+    box = { w, h, D, S, top, wide, cx, side, fits, cy: top + spare + D / 2, cardY: top + spare + D + gap, openH: clamp(h * 0.25, 110, 215) };
+    home.toggleAttribute('data-fits', fits);
+    home.style.setProperty('--k', clamp(S / 196, 0.68, 1).toFixed(3)); // text shrinks with the cards
+    if (side) openGoal = open = 0;
+    panel.inert = !openGoal && !fits;
     const k = Math.min(devicePixelRatio || 1, 2), size = Math.round(D * 1.16);
     canvas.width = canvas.height = size * k;
     canvas.style.width = canvas.style.height = `${size}px`;
@@ -112,11 +123,11 @@ export function createHome({ aim }) {
   }
 
   function place() {
-    const { w, h, D, S, top, wide, cy, cardY, openH, size } = box;
+    const { w, h, D, S, top, wide, cx, side, fits, cy, cardY, openH, size } = box;
     const e = clamp(open, 0, 1.06), cardsIn = smooth((born - 0.75) / 0.5), listIn = smooth((born - 1.15) / 0.5);
     const lift = -e * (D + top * 0.4);
-    canvas.style.transform = `translate(${w / 2 - size / 2}px, ${cy - size / 2 + lift}px)`;
-    spot = { x: w / 2, y: cy + lift * 1.5, size: D * 0.62 * mix(0.45, 1, out((born - 0.25) / 0.9)) };
+    canvas.style.transform = `translate(${cx - size / 2}px, ${cy - size / 2 + lift}px)`;
+    spot = { x: cx, y: cy + lift * 1.5, size: D * 0.62 * mix(0.45, 1, out((born - 0.25) / 0.9)) };
     aim(spot);
 
     const y = mix(cardY, top + 2, e), high = mix(S * 1.1, openH, e);
@@ -127,8 +138,8 @@ export function createHome({ aim }) {
       const x = d * step + (front ? 0 : Math.sign(d) * e * S);
       Object.assign(card.style, {
         width: `${width}px`, height: `${high}px`,
-        transform: `translate(${w / 2 - width / 2 + x}px, ${y}px) perspective(800px) rotateY(${clamp(d, -1, 1) * -16}deg) scale(${mix(0.86, 1, smooth(near))})`,
-        opacity: cardsIn * clamp(1.75 - Math.abs(d)) * (front ? 1 : 1 - clamp(e * 2)),
+        transform: `translate(${cx - width / 2 + x}px, ${y}px) perspective(800px) rotateY(${clamp(d, -1, 1) * -16}deg) scale(${mix(0.86, 1, smooth(near))})`,
+        opacity: cardsIn * clamp((side ? 1.15 : 1.75) - Math.abs(d) * (side ? 1.15 : 1)) * (front ? 1 : 1 - clamp(e * 2)),
         visibility: Math.abs(d) > 1.7 ? 'hidden' : 'visible', zIndex: front ? 2 : 1,
       });
       card.style.setProperty('--near', smooth(near * 1.15).toFixed(3));
@@ -140,14 +151,14 @@ export function createHome({ aim }) {
       m.style.width = `${4 + 12 * n}px`;
       m.style.opacity = 0.35 + 0.65 * n;
     });
-    marks[0].parentNode.style.cssText = `transform: translateY(${y + high + 13}px); opacity: ${cardsIn * (1 - clamp(e * 2.5))}`;
-    const listY = y + high + mix(34, 12, e);
+    marks[0].parentNode.style.cssText = `transform: translate(${cx - w / 2}px, ${y + high + 13}px); opacity: ${cardsIn * (1 - clamp(e * 2.5))}`;
+    const listY = side ? Math.max((h - 214) / 2, 50) : y + high + mix(30, 12, e);
     const swap = shown === active ? 1 : 0;
     Object.assign(panel.style, {
-      width: `${mix(Math.min(w - 44, wide), wide, e)}px`, top: `${listY}px`, maxHeight: `${Math.max(h - listY - mix(0, 14, e), 0)}px`,
+      width: `${side ? Math.min(w * 0.42, 420) : wide}px`, left: side ? '74%' : '50%', top: `${listY}px`, maxHeight: `${Math.max(h - listY - (fits ? 12 : mix(0, 14, e)), 0)}px`,
       opacity: listIn * swap,
     });
-    panel.style.setProperty('--fade', `${mix(Math.min(h - listY, 96), 900, smooth(e))}px`);
+    panel.style.setProperty('--fade', fits ? '9000px' : `${mix(Math.min(h - listY, 96), 900, smooth(e))}px`);
     head.style.setProperty('--open', smooth(e * 1.6 - 0.4));
   }
 
@@ -203,9 +214,11 @@ export function createHome({ aim }) {
   }
 
   function setOpen(yes) {
+    if (box.side) yes = false;
     openGoal = yes ? 1 : 0;
     home.toggleAttribute('data-open', yes);
-    panel.inert = back.inert = !yes;
+    back.inert = !yes;
+    panel.inert = !yes && !box.fits;
     if (!yes) { document.activeElement?.blur?.(); panel.scrollTop = 0; }
     wake();
   }
@@ -226,7 +239,7 @@ export function createHome({ aim }) {
   // ---------- Touch, mouse and keys ----------
   home.addEventListener('pointerdown', (e) => {
     dragged = false;
-    if (e.button || (openGoal && e.target.closest('.panel, .head'))) return;
+    if (e.button || ((openGoal || box.fits) && e.target.closest('.panel, .head'))) return;
     drag = { x: e.clientX, y: e.clientY, at, side: false, seen: [[e.timeStamp, e.clientX]] };
   });
   addEventListener('pointermove', (e) => {
@@ -261,9 +274,9 @@ export function createHome({ aim }) {
       const i = cards.indexOf(card);
       return i === index() ? setOpen(!openGoal) : go(i);
     }
-    if (openGoal || e.target.closest('.panel')) return e.target.closest('.panel') && !openGoal ? setOpen(true) : undefined;
+    if (openGoal || e.target.closest('.panel')) return e.target.closest('.panel') && !openGoal && !box.fits ? setOpen(true) : undefined;
     // The ring: an arc brings up its card, the middle plays the opening again.
-    const dx = e.clientX - box.w / 2, dy = e.clientY - box.cy, r = Math.hypot(dx, dy) / (box.D / 2);
+    const dx = e.clientX - box.cx, dy = e.clientY - box.cy, r = Math.hypot(dx, dy) / (box.D / 2);
     if (r < 0.55) replay();
     else if (r < 1.15) {
       let turn = (((Math.atan2(dy, dx) / (Math.PI * 2) + 0.25 - START) % 1) + 1) % 1, i = 0;
@@ -271,6 +284,8 @@ export function createHome({ aim }) {
       go(i);
     }
   }, true);
+  // On a phone the keyboard is about to take half the screen, so move the list to the top.
+  panel.addEventListener('focusin', (e) => { if (e.target.matches('#name, #code') && matchMedia('(pointer: coarse)').matches) setOpen(true); });
   let wheeled = 0;
   home.addEventListener('wheel', (e) => {
     const by = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
@@ -297,7 +312,13 @@ export function createHome({ aim }) {
     /** Where the 3D hand should be right now. */
     spot: () => spot,
     /** The screen has just been shown again. */
-    enter() { setOpen(false); open = openSpeed = 0; replay(); wake(); },
+    enter(name) {
+      setOpen(false);
+      open = openSpeed = 0;
+      replay();
+      if (name) this.show(name);
+      wake();
+    },
     /** Go straight to one card, opened. */
     show(name) {
       at = goal = cards.findIndex((c) => c.dataset.card === name);

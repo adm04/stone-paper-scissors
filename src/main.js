@@ -5,7 +5,10 @@ import { MOVES, LABEL, VERB, BEATS, commitment, randomId } from './rules.js';
 import { Room, MAX_PLAYERS } from './room.js';
 import { hostRoom, joinRoom, localSeat, addBot, cleanCode } from './net.js';
 import { cutPage, breakGlass, celebrate, mourn, clearFx } from './fx.js';
-import { surge, wave } from './surge.js';
+import { surge, wave, leap } from './surge.js';
+import { pourMetal } from './metal.js';
+import { pourLight } from './flow.js';
+import { createLoader } from './loader.js';
 import { createHome } from './home.js';
 import { sfx, isMuted, toggleMute } from './sound.js';
 
@@ -26,9 +29,9 @@ const freshGame = () => ({
 });
 
 // ---------- UI ----------
-const screen = (s) => {
+const screen = (s, how = wave) => {
   if (document.body.dataset.screen === s) return;
-  wave(() => {
+  how(() => {
     document.body.dataset.screen = s;
     if (s === 'home') home.enter();
     stage?.setMode(s === 'game' ? 'game' : 'hero', s === 'home');
@@ -175,6 +178,7 @@ function resetScene() {
   clearFx();
   shout('');
   stage?.idle();
+  document.body.classList.remove('warping');
 }
 function seatHands() { stage?.setPlayers(g.players.map((p) => p.id), g.me); }
 
@@ -195,12 +199,13 @@ function onState(m) {
     if (g.phase === 'pick' || m.hi) g.mine = g.hashes = null;
   }
   if (g.showing) return; // someone dropped mid-animation; the next round picks it up
-  if (document.body.dataset.screen !== 'game') screen('game');
+  const jump = newRound && g.phase === 'intro' && stage && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (document.body.dataset.screen !== 'game') screen('game', jump ? leap : wave);
   seatHands();
   showPlayers();
   if (newRound) {
     resetScene();
-    if (g.phase === 'intro') { intro(); stage?.scan(); }
+    if (g.phase === 'intro') intro(jump);
     if (g.phase === 'over') {
       const best = [...g.players].sort((a, b) => b.score - a.score)[0];
       const won = best.id === g.me;
@@ -212,8 +217,16 @@ function onState(m) {
   refresh();
 }
 
-function intro() {
+async function intro(jump) {
   const at = epoch, game = g;
+  if (jump) {
+    document.body.classList.add('warping');
+    sfx.warp();
+    await stage.warp();
+    if (game !== g || at !== epoch) return;
+    document.body.classList.remove('warping');
+  }
+  stage?.scan();
   const words = isGroup() ? ['Get ready', 'Fight!'] : ['VS', 'Fight!'];
   const ids = [player(g.me), ...others()].filter((p) => p.online).map((p) => p.id);
   stage?.dab(ids, (i) => { shout(words[i], i ? 'win' : ''); sfx.dab(i); }, () => game === g && at === epoch);
@@ -353,6 +366,8 @@ function leave() {
 }
 
 // ---------- Wiring ----------
+pourMetal(document.querySelectorAll('.btn.primary'));
+pourLight(document.querySelectorAll('#home .mode'));
 const home = createHome({ aim: () => { if (document.body.dataset.screen === 'home') stage?.aim(); } });
 /** Opened from an invite link: go straight to the join card, with the code filled in. */
 function setInvite(code) {
@@ -406,7 +421,7 @@ $('panel').onsubmit = (e) => {
   if (card === 'practise') practise();
 };
 const invited = cleanCode(new URLSearchParams(location.search).get('room') || '');
-$('cancel').onclick = $('leave').onclick = leave;
+$('leaveLobby').onclick = $('leave').onclick = leave;
 $('start').onclick = $('rematch').onclick = () => {
   if (g.players.filter((p) => p.online).length < 2) return toast('Nobody else is connected right now.');
   g.room.start();
@@ -445,13 +460,15 @@ $('name').value = localStorage.getItem('name') || '';
 setInvite(invited);
 
 // ---------- Background ----------
-const SCENE_NAMES = { cave: 'Cave', garden: 'Garden', crowd: 'Crowd' };
+const SCENE_NAMES = { garden: 'Moon garden', meadow: 'Flower garden', volcano: 'Volcano', ocean: 'Underwater', beach: 'Beach', cave: 'Cave', crowd: 'Crowd' };
 let sceneName = SCENE_NAMES[localStorage.getItem('scene')] ? localStorage.getItem('scene') : 'garden';
 function labelScene() {
   document.body.dataset.scene = sceneName;
-  $('scene').textContent = $('sceneBig').textContent = SCENE_NAMES[sceneName];
+  $('scene').textContent = 'Scene';
+  $('sceneBig').textContent = SCENE_NAMES[sceneName];
   for (const b of document.querySelectorAll('[data-pick]')) b.setAttribute('aria-pressed', b.dataset.pick === sceneName);
   document.querySelector(`[name=scene][value=${sceneName}]`).checked = true;
+  if (document.body.dataset.screen === 'lobby') document.querySelector(`[name=scene][value=${sceneName}]`).parentNode.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
 }
 function changeScene(name) {
   if (name === sceneName) return;
@@ -465,22 +482,40 @@ for (const b of document.querySelectorAll('[data-pick]')) b.onclick = () => chan
 $('scene').onclick = () => {
   const all = Object.keys(SCENE_NAMES);
   changeScene(all[(all.indexOf(sceneName) + 1) % all.length]);
+  toast(SCENE_NAMES[sceneName]);
 };
 labelScene();
 
-// Three.js is the heavy part, so load it after the menu is on screen.
+// Three.js is the heavy part. The loader covers the page until it is ready.
+const loader = createLoader();
+let opened = false;
+async function openUp() {
+  if (opened) return;
+  opened = true;
+  await loader.finish();
+  await stage?.reveal();
+  document.body.classList.remove('loading');
+  $('main').inert = false;
+  if (document.body.dataset.screen === 'home') home.enter(invited && 'join');
+}
+setTimeout(openUp, 15000); // on a very slow connection the menu comes first and the hands follow
+loader.progress(0.12);
 import('./stage.js').then(async (m) => {
-  const s = await m.createStage($('stage'), onLayout, heroSpot, sceneName);
+  loader.progress(0.25);
+  const s = await m.createStage($('stage'), onLayout, heroSpot, sceneName, loader.progress);
   stage = s;
+  if (import.meta.env.VITE_DEBUG) window.__stage = s; // for test scripts; left out of real builds
   accents = m.ACCENTS;
   s.setMode(document.body.dataset.screen === 'game' ? 'game' : 'hero', document.body.dataset.screen === 'home');
   for (const b of moveButtons) b.querySelector('img').src = s.images[b.dataset.move];
+  openUp();
   if (!g?.players.length) return;
   if (g.phase === 'lobby') return showLobby();
   seatHands();
   if (g.phase === 'pick' && g.mine) s.preview(g.mine.move);
 }).catch((e) => {
   console.error(e);
+  openUp();
   toast("3D hands couldn't load on this device. You can still play.");
   const fallback = { rock: '✊', paper: '✋', scissors: '✌️' };
   for (const b of moveButtons) b.querySelector('img').replaceWith(fallback[b.dataset.move]);

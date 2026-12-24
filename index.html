@@ -10,7 +10,8 @@
   <meta name="theme-color" content="#000000" />
   <link rel="icon" href="/favicon.svg" />
 </head>
-<body data-screen="home" data-scene="garden">
+<body data-screen="home" data-scene="garden" class="loading">
+  <div id="loader" role="status" aria-label="Loading"><canvas></canvas></div>
   <canvas id="stage" aria-hidden="true"></canvas>
   <div class="shade" aria-hidden="true"></div>
 
@@ -23,7 +24,7 @@
 
   <div class="shout" id="shout" aria-live="assertive"></div>
 
-  <main id="main">
+  <main id="main" inert>
     <section class="card" id="home">
       <canvas class="ring" aria-hidden="true"></canvas>
       <header class="head">
@@ -45,7 +46,7 @@
         </button>
         <button class="mode" data-card="scene" data-text="Background">
           <span class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-3 10.500h14L14 10l-4 5-2-2Z"/></svg>Background</span>
-          <span class="low"><b id="sceneBig">Garden</b><small>3 to choose from</small></span>
+          <span class="low"><b id="sceneBig">Moon garden</b><small>7 to choose from</small></span>
         </button>
       </div>
       <div class="marks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -59,9 +60,13 @@
           <label><input type="radio" name="target" value="10" /><span>10</span></label>
           <label><input type="radio" name="target" value="20" /><span>20</span></label>
         </fieldset>
-        <button type="button" class="row pick" data-for="scene" data-pick="cave"><span>Cave</span><small>green light, falling dust</small></button>
-        <button type="button" class="row pick" data-for="scene" data-pick="garden"><span>Garden</span><small>moonlit flowers</small></button>
-        <button type="button" class="row pick" data-for="scene" data-pick="crowd"><span>Crowd</span><small>a sea of raised hands</small></button>
+        <button type="button" class="row pick" data-for="scene" data-pick="garden"><span>Moon garden</span><small>moonlit flowers</small></button>
+        <button type="button" class="row pick" data-for="scene" data-pick="meadow"><span>Flower garden</span><small>low evening sun</small></button>
+        <button type="button" class="row pick" data-for="scene" data-pick="volcano"><span>Volcano</span><small>rivers of lava</small></button>
+        <button type="button" class="row pick" data-for="scene" data-pick="ocean"><span>Underwater</span><small>coral and kelp</small></button>
+        <button type="button" class="row pick" data-for="scene" data-pick="beach"><span>Beach</span><small>waves at dusk</small></button>
+        <button type="button" class="row pick" data-for="scene" data-pick="cave"><span>Cave</span><small>falling dust</small></button>
+        <button type="button" class="row pick" data-for="scene" data-pick="crowd"><span>Crowd</span><small>raised hands</small></button>
         <button class="btn primary" data-for="create" id="create">Create a room</button>
         <button class="btn primary" data-for="join" id="join">Join the game</button>
         <button class="btn primary" data-for="practise" id="practice">Play the computer</button>
@@ -80,14 +85,18 @@
         <button class="btn primary" id="start">Start the game</button>
         <p class="hint" id="lobbyHint"></p>
       </div>
-      <button class="link" id="cancel">Cancel</button>
+      <button class="quiet solo" id="leaveLobby">Cancel</button>
     </section>
   </main>
 
   <fieldset class="scenes" id="scenes">
     <legend>Background</legend>
+    <label><input type="radio" name="scene" value="garden" /><span>Moon garden</span></label>
+    <label><input type="radio" name="scene" value="meadow" /><span>Flower garden</span></label>
+    <label><input type="radio" name="scene" value="volcano" /><span>Volcano</span></label>
+    <label><input type="radio" name="scene" value="ocean" /><span>Underwater</span></label>
+    <label><input type="radio" name="scene" value="beach" /><span>Beach</span></label>
     <label><input type="radio" name="scene" value="cave" /><span>Cave</span></label>
-    <label><input type="radio" name="scene" value="garden" /><span>Garden</span></label>
     <label><input type="radio" name="scene" value="crowd" /><span>Crowd</span></label>
   </fieldset>
 
@@ -103,9 +112,9 @@
       <div class="reacts" id="reacts" aria-label="Send a reaction">
         <button aria-label="Laugh">😂</button><button aria-label="Angry">😤</button><button aria-label="Shocked">😱</button><button aria-label="Fire">🔥</button>
       </div>
-      <button class="link" id="scene" title="Change the background"></button>
-      <button class="link" id="mute"></button>
-      <button class="link" id="leave">Leave</button>
+      <button class="quiet" id="scene" title="Change the background"></button>
+      <button class="quiet" id="mute"></button>
+      <button class="quiet" id="leave">Leave</button>
     </div>
   </footer>
   <div id="fx" aria-hidden="true"></div>

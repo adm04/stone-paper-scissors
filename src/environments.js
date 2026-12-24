@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { ridges, noise } from './noise.js';
 import { glowSprite } from './materials.js';
 
-// Each environment is built at a fixed scale: 8 units of screen height at z = 0, camera DEPTH away.
-// layout(aspect) fits it to the screen; update(time) moves it.
-export const FOV = 40;
-export const DEPTH = 4 / Math.tan((FOV * Math.PI) / 360);
-const halfWidth = (aspect, z) => (4 * aspect * (DEPTH - z)) / DEPTH;
-const rnd = (a, b) => a + Math.random() * (b - a);
+import { DEPTH, halfWidth, rnd, FOV } from './scenes/view.js';
+import { garden } from './scenes/garden.js';
+import { volcano } from './scenes/volcano.js';
+import { ocean } from './scenes/ocean.js';
+import { beach } from './scenes/beach.js';
+
+export { FOV, DEPTH };
+// Each environment has layout(aspect, renderer, w, h), which fits it to the screen, and update(time), which moves it.
 
 function dust(count, color, size, box) {
   const g = new THREE.BufferGeometry();
@@ -136,7 +138,7 @@ function cave() {
   };
 }
 
-// ---------- Garden ----------
+// ---------- Moonlit garden ----------
 /** Six plants painted onto one sheet. */
 function plantSheet() {
   const W = 256, H = 512, c = document.createElement('canvas');
@@ -190,7 +192,7 @@ function plantSheet() {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-function garden() {
+function moonGarden() {
   const group = new THREE.Group();
   const count = 760;
   const plane = new THREE.PlaneGeometry(1, 2);
@@ -306,4 +308,8 @@ function crowd(shapes) {
   };
 }
 
-export const SCENES = { cave, garden, crowd };
+/** Each background, with the colour of its depth scan. */
+export const SCENES = {
+  garden: [moonGarden, '#9fc4ff'], meadow: [garden, '#ffd9a0'], volcano: [volcano, '#ff8a4a'], ocean: [ocean, '#7ff0ff'],
+  beach: [beach, '#ffb59a'], cave: [cave, '#8dfcc8'], crowd: [crowd, '#7d9bff'],
+};
