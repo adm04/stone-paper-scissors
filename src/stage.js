@@ -396,7 +396,7 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
       hero.goal.x = 0;
     } else {
       // Room the scoreboard and the move picker take from the picture.
-      const top = ring ? 52 : 84, bottom = h < 560 ? 132 : 232;
+      const top = ring ? 52 : 84, bottom = (h < 560 ? 132 : 232) + (w < 640 ? 42 : 0); // on narrow screens the quick messages get their own row
       const free = Math.max(h - top - bottom, 120);
       cy = top + free / 2;
       camX = 0;

@@ -68,9 +68,11 @@ let layout = { ring: false, labels: {} };
 function emoji(char, id) {
   const e = document.createElement('div');
   e.className = `emoji from-${id === g.me ? 'me' : 'op'}`;
+  e.classList.toggle('say', /^\w/.test(char)); // words rather than a picture
+  e.style.setProperty('--c', accents[id] ?? '#fff');
   e.textContent = char;
   const at = layout.ring && layout.labels[id];
-  if (at) Object.assign(e.style, { left: `${at.x}px`, top: `${at.y - 30}px` });
+  if (at) Object.assign(e.style, { left: `${Math.min(Math.max(at.x, 62), innerWidth - 62)}px`, top: `${at.y - 30}px` });
   $('shout').append(e);
   setTimeout(() => e.remove(), 1600);
 }
@@ -456,7 +458,7 @@ addEventListener('keydown', (e) => {
   if (document.body.dataset.screen === 'game' && !e.repeat && MOVES[e.key - 1]) pick(MOVES[e.key - 1]);
 });
 
-const reactButtons = [...$('reacts').children];
+const reactButtons = [...$('reacts').children, ...$('says').children];
 const REACTIONS = reactButtons.map((b) => b.textContent);
 let lastReact = 0;
 for (const b of reactButtons) b.onclick = () => {

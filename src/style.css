@@ -26,7 +26,7 @@ fieldset { border: 0; padding: 0; min-width: 0; }
 [data-screen=game] .shade { background: linear-gradient(#0009, #0000 18%, #0000 62%, #000c 88%, #000); }
 
 /* hairline border that catches the light */
-.btn:not(.primary), .plate b, .moves button, .extras, .scenes, .panel, .tag {
+.btn:not(.primary), .plate b, .moves button, .extras, .says button, .emoji.say, .scenes, .panel, .tag {
   border: 1.5px solid #0000;
   background: linear-gradient(var(--fill, var(--glass)), var(--fill, var(--glass))) padding-box,
     linear-gradient(160deg, #ffffff52, #ffffff14 45%, #ffffff2e) border-box;
@@ -286,3 +286,14 @@ h1 em { font: italic 400 25px/1 var(--serif); letter-spacing: -.01em; text-shado
 [data-screen=game] .credit, body:has([data-open]) .credit { display: none; }
 [data-screen=lobby] main { padding-bottom: 38px; }
 @media (max-height: 599.9px) { [data-screen] .credit { display: none; } }
+
+/* quick messages: beside the toolbar, or above it on narrow screens */
+.tools { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+.says { display: flex; gap: 6px; }
+.says button { --fill: #101213e6; min-width: 48px; height: 34px; padding: 0 13px; border-radius: 17px; font-size: 14px; font-weight: 600; white-space: nowrap; transition: transform .15s; }
+.says button:hover { transform: scale(1.08); }
+.says button:active { transform: scale(.94); }
+.emoji.say, [data-ring] .emoji.say { --fill: #0b0d0ef0; padding: 6px 18px 8px; border-radius: 26px; font-size: 30px; font-weight: 700; line-height: 1.2; white-space: nowrap; color: color-mix(in srgb, var(--c) 45%, #fff); box-shadow: 0 0 26px color-mix(in srgb, var(--c) 45%, #0000); }
+[data-ring] .emoji.say { font-size: 20px; padding: 4px 13px 5px; }
+@media (max-aspect-ratio: 1/1) { .emoji.say.from-me { translate: 22vw 8vh; } .emoji.say.from-op { translate: 22vw -18vh; } [data-ring] .emoji.say { translate: -50% -50%; } }
+@media (max-height: 560px) and (max-width: 400px) { .moves button { padding-inline: 4px; font-size: 14px; } .moves img { width: 36px; height: 36px; } }
