@@ -58,8 +58,8 @@ const running = new Set();
 let ticking = false;
 function tick(now) {
   for (const s of running) {
-    const t = Math.min((now - s.start) / s.ms, 1);
-    if (t < 0) continue;
+    const here = follow(s), t = Math.min((now - s.start) / s.ms, 1);
+    if (here && t < 0) continue;
     // Quick off the mark, then drifting to a stop.
     const p = 1 - (1 - t) ** (s.kind === 'scan' ? 1.5 : 2.1);
     light.draw(s.view, s.view.width, s.view.height, (gl, at) => {
@@ -72,10 +72,18 @@ function tick(now) {
       gl.uniform3fv(at.tint, s.tint);
     });
     s.step?.(p * s.reach);
-    if (t === 1) { running.delete(s); s.view.remove(); s.done?.(); }
+    if (t === 1 || !here) { running.delete(s); s.view.remove(); s.done?.(); }
   }
   ticking = running.size > 0;
   if (ticking) requestAnimationFrame(tick);
+}
+
+/** Keep the light on its element, which moves when something above it appears. False once the element is gone. */
+function follow({ el, view }) {
+  if (!el) return true;
+  const { left, top, width, height } = el.getBoundingClientRect();
+  Object.assign(view.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+  return width > 0;
 }
 
 function launch(rect, o) {
@@ -98,7 +106,7 @@ export function surge(el, kind, color = '#7fb2ff', { ms = kind === 'power' ? 150
   if (calm || !el) return;
   const rect = el.getBoundingClientRect();
   const radius = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 14, rect.height / 2, rect.width / 2);
-  if (!launch(rect, { kind, ms, delay, radius, tint: rgb(color), origin: [rect.width / 2, rect.height * 0.25], reach: Math.hypot(rect.width, rect.height) * 1.25 })) return;
+  if (!launch(rect, { el, kind, ms, delay, radius, tint: rgb(color), origin: [rect.width / 2, rect.height * 0.25], reach: Math.hypot(rect.width, rect.height) * 1.25 })) return;
   // What the light passes over goes soft and splits into colours for a moment.
   el.animate([
     { filter: 'blur(0)', textShadow: '0 0 #0000, 0 0 #0000' },

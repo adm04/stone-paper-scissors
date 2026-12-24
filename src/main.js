@@ -135,13 +135,14 @@ function showLobby() {
   $('roomCode').textContent = g.code;
   $('lobbyStatus').textContent = g.code ? 'Send your friends the link or this code.' : 'Setting up your room…';
   $('count').textContent = `${n} of ${MAX_PLAYERS} players`;
-  const before = new Set([...$('roster').children].map((li) => li.dataset.id));
+  const before = new Map([...$('roster').children].map((li) => [li.dataset.id, li]));
   $('roster').replaceChildren(...g.players.map((p) => {
-    const li = text('li', '', p.online ? '' : 'off');
+    const li = before.get(String(p.id)) ?? text('li', ''); // the same row, so a light on it carries on
+    li.className = p.online ? '' : 'off';
     const dot = document.createElement('i');
     dot.style.setProperty('--c', accents[p.id] ?? '#fff');
     li.dataset.id = p.id;
-    li.append(dot, text('span', p.id === g.me ? `${p.name} (you)` : p.name));
+    li.replaceChildren(dot, text('span', p.id === g.me ? `${p.name} (you)` : p.name));
     return li;
   }));
   $('start').hidden = !host;
