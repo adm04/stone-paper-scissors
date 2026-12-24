@@ -12,6 +12,8 @@ function playerId() {
 const send = (result) => fetch(URL_, { method: 'POST', keepalive: true, body: JSON.stringify({ player: playerId(), ...result }) });
 
 // The competition runs from the first to the last day of a month (UTC), and everyone joins again for the next one.
+const START = Date.UTC(2026, 11, 27, 11, 30); // the first one opens now; until then people can sign up
+export const startsIn = () => Math.max(START - Date.now(), 0);
 const month = () => new Date().toISOString().slice(0, 7);
 export const joined = () => localStorage.getItem('competing') === month();
 export function daysLeft() {
@@ -29,7 +31,7 @@ export async function enter(name) {
 }
 /** Send the result of a finished match: { match, name, won, points }. Sending it twice counts once. */
 export function report(result) {
-  if (joined()) send(result).catch(() => {});
+  if (joined() && !startsIn()) send(result).catch(() => {});
 }
 
 const dialog = document.getElementById('board'), list = dialog.querySelector('ol'), note = dialog.querySelector('.note'), title = dialog.querySelector('h2');
@@ -48,7 +50,7 @@ async function load() {
   if (turn !== asked) return;
   if (data.error) note.textContent = data.error === 'off' ? "The leaderboard isn't switched on yet." : "The leaderboard can't be reached right now.";
   else if (!data.rows.length) note.textContent = which === 'last' ? 'Nobody took part last month.' : 'Nobody has joined yet. Be the first, from the Competition card.';
-  else note.textContent = which === 'last' ? 'Final result' : 'Most matches won. Starts again next month.';
+  else note.textContent = which === 'last' ? 'Final result' : startsIn() ? 'On the list. Matches count once the timer runs out.' : 'Most matches won. Starts again next month.';
   list.replaceChildren(...(data.rows ?? []).map((r) => {
     const row = el('li', r.me ? 'mine' : ''), place = el('span', r.rank <= 3 && r.wins ? `medal m${r.rank}` : 'place', r.rank);
     place.setAttribute('aria-label', (r.wins && ['Gold medal, first', 'Silver medal, second', 'Bronze medal, third'][r.rank - 1]) || `Place ${r.rank}`);

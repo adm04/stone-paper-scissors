@@ -10,7 +10,7 @@ import { pourMetal } from './metal.js';
 import { pourLight } from './flow.js';
 import { createLoader } from './loader.js';
 import { createHome } from './home.js';
-import { report, enter, joined, daysLeft, openBoard } from './board.js';
+import { report, enter, joined, daysLeft, startsIn, openBoard } from './board.js';
 import { sfx, isMuted, toggleMute } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -424,11 +424,21 @@ function create() {
   }));
 }
 function showMonth() {
-  const days = daysLeft();
+  $('compete').lastChild.textContent = joined() ? 'See the leaderboard' : 'Join the competition';
+  const left = startsIn(), days = daysLeft();
+  document.body.toggleAttribute('data-soon', left > 0);
+  if (left) {
+    const s = Math.ceil(left / 1000), parts = [[Math.floor(s / 86400), 'day'], [Math.floor(s / 3600) % 24, 'hr'], [Math.floor(s / 60) % 60, 'min'], [s % 60, 'sec']];
+    document.querySelectorAll('.timer b').forEach((el, i) => { el.dataset.unit = i ? parts[i][1] : 'days'; el.textContent = String(parts[i][0]).padStart(2, '0'); });
+    const [n, unit] = parts.find(([n]) => n) ?? parts[3];
+    $('monthBig').textContent = `${n} ${unit}${n === 1 || unit !== 'day' ? '' : 's'}`;
+    $('monthSub').textContent = joined() ? "you're in · starts soon" : 'until it starts';
+    return;
+  }
   $('monthBig').textContent = new Date().toLocaleDateString('en', { month: 'short', timeZone: 'UTC' });
   $('monthSub').textContent = `${joined() ? "you're in · " : ''}${days === 1 ? 'last day' : `${days} days left`}`;
-  $('compete').textContent = joined() ? 'See the leaderboard' : 'Join the competition';
 }
+setInterval(() => { if (document.body.dataset.screen === 'home' && document.body.hasAttribute('data-soon')) showMonth(); }, 1000);
 async function compete() {
   if (joined()) return openBoard();
   if (!named()) return;

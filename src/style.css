@@ -305,3 +305,8 @@ h1 em { font: italic 400 25px/1 var(--serif); letter-spacing: -.01em; text-shado
 @media (max-aspect-ratio: 1/1) { .emoji.say.from-me { translate: 22vw 8vh; } .emoji.say.from-op { translate: 22vw -18vh; } [data-ring] .emoji.say { translate: -50% -50%; } }
 @media (max-height: 560px) and (max-width: 400px) { .moves button { padding-inline: 4px; font-size: 14px; } .moves img { width: 36px; height: 36px; } }
 .prizes span { margin-right: auto; } .prizes .medal { isolation: isolate; scale: .82; margin-inline: -5px; }
+
+body:not([data-soon]) .timer, [data-soon] .prizes { display: none; }
+.timer { gap: 6px; } .timer span { margin-right: auto; white-space: nowrap; }
+.timer b { width: 42px; height: 44px; padding-top: 5px; border-radius: 13px; text-align: center; font-size: 18px; line-height: 20px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--hot); background: #ffffff12; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hot) 35%, #0000), 0 0 14px color-mix(in srgb, var(--mid) 30%, #0000); }
+.timer b::after { content: attr(data-unit); display: block; font-size: 11px; line-height: 13px; font-weight: 600; color: var(--soft); }
