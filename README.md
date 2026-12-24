@@ -2,12 +2,17 @@
 
 Stone paper scissors for 2 to 10 friends, with soft opal hands in Three.js. One player creates a room and sends the link; everyone else opens it and plays.
 
+**Play it:** https://rps-game-rosy-one.vercel.app
+
 - **Two players:** a face-off, one point per win.
 - **Three to ten:** hands in a circle, one point for every player you beat. Each round has a 20 second timer, and a tie for first plays on.
+- **Practise:** play against the computer.
+- **Quick rounds:** once the hands are shown, tap a move to lock it in for the next round, or tap the screen after the result to move on. In a room, the next round starts at once when everyone taps; otherwise it waits until the finish has had time to play.
+- **Quick messages:** ggs, ggwp, lol, sed :'( and emoji during a match.
 - **Finishing moves:** scissors slice the whole page, paper swallows it, wraps up the stone and goes in the dustbin, stone shatters the other hand and the screen with it.
-- **Home:** swipe between the cards, tap one to open it. The ring of dots shows which card you're on.
-- **Backgrounds:** Moon garden, Flower garden, Volcano, Underwater, Beach, Cave and Crowd. Each player picks their own.
-- **Monthly competition:** join by name from the Competition card. From then on your matches with friends count, medals go to the top three, and a new competition starts every month (UTC). The trophy on the home screen shows the leaderboard.
+- **Home:** swipe between the cards, tap one to open it. The ring of dots shows which card you're on. The 3D hand leans towards the mouse, spins when dragged and changes pose when tapped.
+- **Backgrounds:** Moon garden, Flower garden, Volcano, Underwater, Beach, Cave and Crowd. Each player picks their own. A rough picture shows first and sharpens in place, and the last few stay ready.
+- **Monthly competition:** join by name from the Competition card. From then on your matches with friends count, medals go to the top three, and a new competition starts every month (UTC). The trophy on the home screen shows the leaderboard. The first competition opens on 27 December 2026 at 11:30 UTC: the card counts down to it, and people can join before then (`START` in `src/board.js`).
 
 ## Run it
 
@@ -24,7 +29,7 @@ Import the repository in Vercel (**Add New > Project**), leave the settings as t
 
 ### Switch on the leaderboard
 
-It needs a small Redis database. In the Vercel project open **Storage**, create an **Upstash for Redis** database (the free plan is enough) and connect it to this project. That sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Then redeploy. Without it the game works as usual and the leaderboard says it is off.
+It needs a small Redis database. In the Vercel project open **Storage**, create an **Upstash for Redis** database (the free plan is enough) and connect it to this project. That sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Then redeploy. Without it the game works as usual and the leaderboard says it is off, and nobody can join the competition.
 
 Players report their own results, so it is meant for friends, not for prizes.
 
@@ -44,6 +49,10 @@ PeerJS's free public server introduces the players, and relays traffic if a dire
 Everyone sends a hash of their move first. The real moves are sent only once all the hashes are in, and every browser checks them, so nobody can peek or switch.
 
 The page must be served over HTTPS (Vercel does this) or from `localhost`.
+
+## Credits
+
+Designed and developed by ADM. Third-party work is listed in `THIRD_PARTY_NOTICES.md`.
 
 ## Files
 
