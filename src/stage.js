@@ -491,6 +491,9 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
     layout();
   });
 
+  // The big hand can be played with: it leans towards the mouse, spins when dragged and answers a tap.
+  const toy = { look: [0, 0], lean: [0, 0], turn: [0, 0], speed: [0, 0], held: false };
+  const nextPose = (speed) => { heroAt = time; hero.pose(['paper', 'scissors', 'rock'][heroStep++ % 3], speed); };
   let heroAt = 0, heroStep = 0, slow = 0, late = 0, frames = 0, last = performance.now(), time = 0;
   renderer.setAnimationLoop((now) => {
     // Fast screens ask for 120 or more pictures a second; about 60 are enough.
@@ -509,9 +512,19 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
       frames = slow = 0;
     }
     if (mode === 'hero') {
-      if (time - heroAt > 2.1) { heroAt = time; hero.pose(['paper', 'scissors', 'rock'][heroStep++ % 3], 9); }
+      if (time - heroAt > 2.1) nextPose(9);
       hero.update(dt, time);
-      hero.slot.rotation.y = calm ? 0 : Math.sin(time * 0.5) * 0.35;
+      for (const i of [0, 1]) {
+        toy.lean[i] = lerp(toy.lean[i], toy.look[i], 1 - Math.exp(-9 * dt));
+        // Let go, it keeps spinning, then settles facing the front again.
+        if (!toy.held) {
+          const rest = Math.round(toy.turn[i] / (2 * Math.PI)) * 2 * Math.PI;
+          toy.speed[i] += ((rest - toy.turn[i]) * 26 - toy.speed[i] * 3.6) * dt;
+          toy.turn[i] += toy.speed[i] * dt;
+        }
+      }
+      hero.slot.rotation.x = toy.lean[1] * 0.55 + toy.turn[1];
+      hero.slot.rotation.y = (calm ? 0 : Math.sin(time * 0.5) * 0.35) + toy.lean[0] * 0.75 + toy.turn[0];
     } else for (const hand of hands.values()) hand.update(dt, time);
     for (const c of clasps) c.update(dt, time);
     shards = shards.filter((s) => {
@@ -775,6 +788,21 @@ export async function createStage(canvas, onLayout, heroSpot, sceneName, onStep 
       shake = calm ? 0 : 0.14;
       beat(3);
       await wait(520);
+    },
+    /** Lean the big hand towards a point; -1..1 each way, 0 0 is straight ahead. */
+    look(x, y) { toy.look = [x, y]; },
+    hold(on) { toy.held = on; if (on) toy.speed = [0, 0]; },
+    /** Turn it by this many radians, over `dt` seconds. */
+    spin(x, y, dt) {
+      [x, y].forEach((by, i) => {
+        toy.turn[i] += by;
+        toy.speed[i] = Math.min(Math.max(lerp(toy.speed[i], by / dt, 0.5), -16), 16);
+      });
+    },
+    poke() {
+      nextPose(20);
+      hero.charge = 0;
+      hero.size = 0.8;
     },
     /** Everyone finds a partner: a slap, then a grip. `beat(i)` fires on each. */
     async dab(ids, beat, alive) {

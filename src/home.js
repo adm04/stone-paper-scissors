@@ -14,10 +14,11 @@ const mix = (a, b, t) => a + (b - a) * t;
 
 // Each card owns an arc of the ring: its share of the circle and its colour.
 const ARCS = [
-  { share: 0.36, color: '#5b6bff' },
-  { share: 0.24, color: '#ff4fd8' },
-  { share: 0.22, color: '#ff7a3c' },
-  { share: 0.18, color: '#4fe0e6' },
+  { share: 0.3, color: '#5b6bff' },
+  { share: 0.2, color: '#ff4fd8' },
+  { share: 0.17, color: '#ff7a3c' },
+  { share: 0.15, color: '#4fe0e6' },
+  { share: 0.18, color: '#ffc93c' },
 ];
 const N = ARCS.length, ROWS = 5, PER_ROW = 34, START = -0.03; // turns; 0 is twelve o'clock
 const wrap = (d) => ((((d + N / 2) % N) + N) % N) - N / 2; // shortest way round the loop
@@ -51,8 +52,11 @@ function sprite(color) {
   return c;
 }
 
-/** @param aim called with where the 3D hand belongs whenever it moves */
-export function createHome({ aim }) {
+/**
+ * @param aim called with where the 3D hand belongs whenever it moves
+ * @param hand plays with it: look, hold, spin and poke, as in stage.js
+ */
+export function createHome({ aim, hand }) {
   const home = document.querySelector('#home');
   const canvas = home.querySelector('.ring'), ctx = canvas.getContext('2d');
   const deck = home.querySelector('.deck'), panel = home.querySelector('.panel'), head = home.querySelector('.head');
@@ -62,12 +66,12 @@ export function createHome({ aim }) {
   let at = 0, speed = 0, goal = 0; // the carousel, on a spring
   let open = 0, openSpeed = 0, openGoal = 0;
   let born = calm ? 9 : 0, active = 0, came = 1, since = 9, shown = -1;
-  let box = {}, spot = { x: 0, y: 0, size: 100 }, drag = null, dragged = false, frame = 0, last = 0;
+  let box = {}, spot = { x: 0, y: 0, size: 100 }, drag = null, grab = null, dragged = false, frame = 0, last = 0;
 
   const index = () => ((Math.round(goal) % N) + N) % N;
 
   function measure() {
-    const w = innerWidth, h = innerHeight - (innerHeight >= 600 ? 24 : 0); // room for the credit line, hidden on short screens
+    const w = innerWidth, h = innerHeight - (innerHeight >= 600 ? 24 : 0); // room for the credit line; short screens have a free spot for it
     const top = h < 480 ? 50 : 60, gap = clamp(h * 0.028, 8, 30), wide = Math.min(w - 32, 440);
     // What is left for the ring and the cards once the whole list has its place below them.
     const LIST = 218, room = h - top - gap - 30 - LIST - 16;
@@ -132,6 +136,8 @@ export function createHome({ aim }) {
 
     const y = mix(cardY, top + 2, e), high = mix(S * 1.1, openH, e);
     const step = S * 1.02 + 14;
+    // Beside the list, the next cards only show if they don't run into it.
+    const alone = side && cx + step + S * 0.45 > w * 0.74 - Math.min(w * 0.42, 420) / 2;
     cards.forEach((card, i) => {
       const d = wrap(i - at), near = clamp(1 - Math.abs(d)), front = i === active;
       const width = front ? mix(S, wide, e) : S;
@@ -139,7 +145,7 @@ export function createHome({ aim }) {
       Object.assign(card.style, {
         width: `${width}px`, height: `${high}px`,
         transform: `translate(${cx - width / 2 + x}px, ${y}px) perspective(800px) rotateY(${clamp(d, -1, 1) * -16}deg) scale(${mix(0.86, 1, smooth(near))})`,
-        opacity: cardsIn * clamp((side ? 1.15 : 1.75) - Math.abs(d) * (side ? 1.15 : 1)) * (front ? 1 : 1 - clamp(e * 2)),
+        opacity: cardsIn * clamp((alone ? 1.15 : 1.75) - Math.abs(d) * (alone ? 1.15 : 1)) * (front ? 1 : 1 - clamp(e * 2)),
         visibility: Math.abs(d) > 1.7 ? 'hidden' : 'visible', zIndex: front ? 2 : 1,
       });
       card.style.setProperty('--near', smooth(near * 1.15).toFixed(3));
@@ -236,10 +242,43 @@ export function createHome({ aim }) {
     wake();
   }
 
+  // ---------- Playing with the hand ----------
+  let over = false;
+  /** Is this point on the hand? It lifts out of reach when a card opens. */
+  const onHand = (e) => document.body.dataset.screen === 'home' && !openGoal && !document.querySelector('dialog[open]')
+    && Math.hypot(e.clientX - spot.x, e.clientY - spot.y) < spot.size * 0.6;
+  addEventListener('pointermove', (e) => {
+    if (grab) {
+      const dx = e.clientX - grab.x, dy = e.clientY - grab.y;
+      if (!dragged && Math.hypot(dx, dy) < 6) return;
+      dragged = true;
+      hand('spin', dx * 0.013, dy * 0.013, Math.max((e.timeStamp - grab.t) / 1000, 0.004));
+      grab = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+      return;
+    }
+    if (e.pointerType !== 'mouse') return;
+    const now = !drag && onHand(e);
+    if (now) hand('look', (e.clientX - spot.x) / (spot.size * 0.6), (e.clientY - spot.y) / (spot.size * 0.6));
+    if (now === over) return;
+    over = now;
+    home.style.cursor = over ? 'grab' : '';
+    if (over) hand('poke');
+    else hand('look', 0, 0);
+  });
+  const letGo = () => { if (!grab) return; grab = null; hand('hold', false); home.style.cursor = over ? 'grab' : ''; };
+  addEventListener('pointerup', letGo);
+  addEventListener('pointercancel', letGo);
+
   // ---------- Touch, mouse and keys ----------
   home.addEventListener('pointerdown', (e) => {
     dragged = false;
     if (e.button || (e.target.closest('.trophy') || ((openGoal || box.fits) && e.target.closest('.panel, .head')))) return;
+    if (onHand(e)) {
+      grab = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+      hand('hold', true);
+      home.style.cursor = 'grabbing';
+      return;
+    }
     drag = { x: e.clientX, y: e.clientY, at, side: false, seen: [[e.timeStamp, e.clientX]] };
   });
   addEventListener('pointermove', (e) => {
@@ -276,10 +315,10 @@ export function createHome({ aim }) {
       return i === index() ? setOpen(!openGoal) : go(i);
     }
     if (openGoal || e.target.closest('.panel')) return e.target.closest('.panel') && !openGoal && !box.fits ? setOpen(true) : undefined;
-    // The ring: an arc brings up its card, the middle plays the opening again.
+    // The ring: an arc brings up its card.
     const dx = e.clientX - box.cx, dy = e.clientY - box.cy, r = Math.hypot(dx, dy) / (box.D / 2);
-    if (r < 0.55) replay();
-    else if (r < 1.15) {
+    if (onHand(e)) hand('poke', true);
+    else if (r > 0.55 && r < 1.15) {
       let turn = (((Math.atan2(dy, dx) / (Math.PI * 2) + 0.25 - START) % 1) + 1) % 1, i = 0;
       while (i < N - 1 && turn > ARCS[i].share) turn -= ARCS[i++].share;
       go(i);

@@ -10,7 +10,7 @@ import { pourMetal } from './metal.js';
 import { pourLight } from './flow.js';
 import { createLoader } from './loader.js';
 import { createHome } from './home.js';
-import { report } from './board.js';
+import { report, enter, joined, daysLeft, openBoard } from './board.js';
 import { sfx, isMuted, toggleMute } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -34,7 +34,7 @@ const screen = (s, how = wave) => {
   if (document.body.dataset.screen === s) return;
   how(() => {
     document.body.dataset.screen = s;
-    if (s === 'home') home.enter();
+    if (s === 'home') { showMonth(); home.enter(); }
     stage?.setMode(s === 'game' ? 'game' : 'hero', s === 'home');
   });
 };
@@ -371,9 +371,13 @@ function leave() {
 }
 
 // ---------- Wiring ----------
+showMonth();
 pourMetal(document.querySelectorAll('.btn.primary'));
 pourLight(document.querySelectorAll('#home .mode'));
-const home = createHome({ aim: () => { if (document.body.dataset.screen === 'home') stage?.aim(); } });
+const home = createHome({
+  aim: () => { if (document.body.dataset.screen === 'home') stage?.aim(); },
+  hand: (what, ...args) => { stage?.[what](...args); if (what === 'poke' && args[0]) sfx.pick(); },
+});
 /** Opened from an invite link: go straight to the join card, with the code filled in. */
 function setInvite(code) {
   $('code').value = code;
@@ -383,10 +387,10 @@ function setInvite(code) {
 }
 const chosenTarget = () => Number(document.querySelector('[name=target]:checked').value);
 
-/** Matches with friends go on the leaderboard, so they need a real name. */
+/** Friends and the leaderboard need to know who is who. */
 function named() {
   if ($('name').value.trim()) return true;
-  toast('Enter your name first. It goes on the leaderboard.');
+  toast('Enter your name first.');
   $('name').focus();
   return false;
 }
@@ -419,6 +423,23 @@ function create() {
     },
   }));
 }
+function showMonth() {
+  const days = daysLeft();
+  $('monthBig').textContent = new Date().toLocaleDateString('en', { month: 'short', timeZone: 'UTC' });
+  $('monthSub').textContent = `${joined() ? "you're in · " : ''}${days === 1 ? 'last day' : `${days} days left`}`;
+  $('compete').textContent = joined() ? 'See the leaderboard' : 'Join the competition';
+}
+async function compete() {
+  if (joined()) return openBoard();
+  if (!named()) return;
+  localStorage.setItem('name', $('name').value.trim());
+  $('compete').disabled = true;
+  const problem = await enter($('name').value.trim());
+  $('compete').disabled = false;
+  if (problem) return toast(problem);
+  showMonth();
+  openBoard();
+}
 function practise() {
   const h = start();
   if (!h) return;
@@ -433,6 +454,7 @@ $('panel').onsubmit = (e) => {
   if (card === 'create') create();
   if (card === 'join') join(cleanCode($('code').value));
   if (card === 'practise') practise();
+  if (card === 'compete') compete();
 };
 const invited = cleanCode(new URLSearchParams(location.search).get('room') || '');
 $('leaveLobby').onclick = $('leave').onclick = leave;

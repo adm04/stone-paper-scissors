@@ -7,7 +7,7 @@ Stone paper scissors for 2 to 10 friends, with soft opal hands in Three.js. One 
 - **Finishing moves:** scissors slice the whole page, paper swallows it, wraps up the stone and goes in the dustbin, stone shatters the other hand and the screen with it.
 - **Home:** swipe between the cards, tap one to open it. The ring of dots shows which card you're on.
 - **Backgrounds:** Moon garden, Flower garden, Volcano, Underwater, Beach, Cave and Crowd. Each player picks their own.
-- **Leaderboard:** the trophy on the home screen. Matches won with friends count, medals go to the top three, and it starts again every month (UTC).
+- **Monthly competition:** join by name from the Competition card. From then on your matches with friends count, medals go to the top three, and a new competition starts every month (UTC). The trophy on the home screen shows the leaderboard.
 
 ## Run it
 
