@@ -211,7 +211,7 @@ h1 em { font: italic 400 25px/1 var(--serif); letter-spacing: -.01em; text-shado
 .reacts button:hover { transform: scale(1.25); }
 .extras .quiet { font-size: 14px; white-space: nowrap; padding: 13px 8px; }
 
-.toast { z-index: 6; position: fixed; left: 50%; top: 88px; translate: -50% 0; max-width: 90vw; background: #fff; color: #000; font-weight: 600; padding: 12px 20px; border-radius: 24px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast { z-index: 6; position: fixed; left: 50%; top: 88px; translate: -50% 0; width: max-content; max-width: 90vw; background: #fff; color: #000; font-weight: 600; padding: 12px 20px; border-radius: 24px; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .toast.on { opacity: 1; }
 
 /* wide screens: words on the left, the hand on the right */
@@ -322,11 +322,11 @@ label.row:focus-within .pen { stroke: var(--b); }
 @media (max-width: 350px) { .pen { width: 26px; height: 30px; padding: 5px; margin-left: -6px; } }
 
 @media (max-width: 340px) { .extras .quiet { font-size: 12px; padding-inline: 4px; } .reacts button { padding-inline: 2px; } }
-/* a phone on its side: the code next to the players, so Start is in view */
-@media (max-height: 480px) and (min-width: 640px) {
-  [data-screen=lobby] #lobby { display: grid; grid-template-columns: 1fr 1fr; align-items: center; justify-items: center; gap: 0 28px; width: min(700px, 100%); padding-block: 12px; }
-  #lobby .status, #lobby .solo { grid-column: 1 / -1; } #lobby .solo { margin-top: 8px; }
-  #shareBlock, #rosterBlock { width: 100%; } #shareBlock[hidden] + #rosterBlock { grid-column: 1 / -1; }
+/* short screens: the code next to the players, so everything is in view */
+@media (max-height: 560px) and (min-width: 640px) {
+  [data-screen=lobby] #lobby { display: grid; grid-template: "says says" auto "share list" 1fr "leave list" auto / 1fr 1fr; align-items: center; justify-items: center; gap: 4px 28px; width: min(700px, 100%); padding-block: 12px; }
+  #lobby .status { grid-area: says; } #shareBlock { grid-area: share; align-self: end; } #lobby .solo { grid-area: leave; align-self: start; margin-top: 6px; } #rosterBlock { grid-area: list; }
+  #shareBlock, #rosterBlock { width: 100%; } #lobby :is(.count, .hint) { text-align: center; margin-block: 4px; } #lobby .roster { justify-content: center; margin-bottom: 6px; }
 }
 
 /* phones: everything a size smaller, so more of the scene shows */
@@ -349,3 +349,21 @@ label.row:focus-within .pen { stroke: var(--b); }
   .moves { width: min(360px, 100%); } .moves button { height: 92px; padding: 5px 4px 8px; border-radius: 26px; font-size: 14px; } .moves img { height: 56px; }
 }
 @media (max-width: 340px) { .extras .quiet { font-size: 12px; } }
+
+/* the length of the match, which can change halfway */
+.target { position: relative; padding-top: 4px; }
+.aim { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 13px; border-radius: 17px; color: var(--text); background: #0b0d0ecc; box-shadow: inset 0 0 0 1px #ffffff2b; }
+.aim svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: rotate .2s; }
+.aim[aria-expanded=true] svg { rotate: 180deg; }
+.aim:disabled { color: var(--soft); background: none; box-shadow: none; cursor: default; } .aim:disabled svg { display: none; }
+.rounds { display: flex; align-items: center; justify-content: center; gap: 4px; color: var(--text); }
+.rounds[hidden] { display: none; }
+.rounds > span { margin-right: 6px; color: var(--soft); }
+.rounds button { min-width: 44px; height: 40px; border-radius: 20px; font-size: 16px; font-weight: 600; transition: background .2s; }
+.rounds button:enabled:hover { background: #ffffff1a; } .rounds button[aria-pressed=true] { background: #ffffff2b; } .rounds button:disabled { opacity: .3; cursor: default; }
+.target .rounds { position: absolute; z-index: 2; top: calc(100% + 8px); left: 50%; translate: -50% 0; padding: 4px; border-radius: 25px; background: #0a090ef5; box-shadow: inset 0 0 0 1.5px #ffffff33, 0 8px 30px #000a; animation: rise .25s cubic-bezier(.2, .8, .2, 1); }
+#lobbyRounds { margin-bottom: 12px; }
+.aim b { font-weight: inherit; } .aim small { font-size: inherit; } .aim small:not(:empty)::before { content: "· "; }
+@media (max-width: 599.9px) { .aim { white-space: nowrap; line-height: 1.25; } .aim small { display: block; font-size: 12px; color: var(--soft); } .aim small:not(:empty)::before { content: none; } [data-ring] .aim small { display: inline; } }
+@media (max-height: 560px) and (min-width: 640px) { #lobbyRounds { margin-bottom: 6px; } }
+@media (max-height: 560px) and (min-width: 900px) { [data-screen=lobby] #lobby { width: 590px; } }

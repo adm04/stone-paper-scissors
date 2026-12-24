@@ -154,3 +154,24 @@ test('the computer neither rushes the result nor holds it up', async () => {
   assert.equal(room.phase, 'pick');
   room.close();
 });
+
+test('the length of a match can change halfway, but not to undo a win', async () => {
+  const room = new Room(3, { ...times, show: 150 });
+  const [a, b] = ['a', 'b'].map((c) => client(room, c));
+  assert.equal(room.aim(4), false); // not one of the choices
+  assert.equal(room.aim(5), true);
+  room.start();
+  await until(() => room.phase === 'pick');
+  [...room.players.values()][0].score = 4;
+  assert.equal(room.aim(3), false); // already past it
+  assert.equal(room.aim(10), true);
+  assert.equal(room.state([...room.players.values()][1]).target, 10);
+  assert.equal(room.aim(5), true);
+  a.pick('rock');
+  b.pick('scissors');
+  await until(() => room.phase === 'show');
+  assert.equal(room.aim(20), false); // five of five: it is won
+  await until(() => room.phase === 'over');
+  assert.equal(room.aim(3), true); // for the rematch
+  room.close();
+});

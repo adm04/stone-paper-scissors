@@ -99,6 +99,22 @@ function setScore(el, value) {
   }
   el.textContent = value;
 }
+/** The length of the match, which the room's creator can change at any time. */
+function showTarget() {
+  const label = $('targetLabel');
+  label.querySelector('b').textContent = `First to ${g.target}`;
+  label.querySelector('small').textContent = g.code && `Room ${g.code}`;
+  label.disabled = !g.room;
+  for (const b of document.querySelectorAll('[data-aim]')) {
+    const n = Number(b.dataset.aim);
+    b.setAttribute('aria-pressed', n === g.target);
+    b.disabled = n !== g.target && !g.room?.canAim(n);
+  }
+}
+function openRounds(yes) {
+  $('rounds').hidden = !yes;
+  $('targetLabel').setAttribute('aria-expanded', yes);
+}
 /** Names and scores: two plates for a duel, a tag per hand for a group. */
 function showPlayers(gains) {
   const me = player(g.me), op = others()[0];
@@ -107,7 +123,7 @@ function showPlayers(gains) {
   setScore($('meScore'), me.score);
   $('opName').textContent = op?.name ?? '';
   setScore($('opScore'), op?.score ?? 0);
-  $('targetLabel').textContent = `First to ${g.target}${g.code ? ` · Room ${g.code}` : ''}`;
+  showTarget();
   $('tags').replaceChildren(...(isGroup() ? g.players : []).map((p, i) => {
     const el = text('div', '', 'tag');
     el.classList.toggle('mine', p.id === g.me);
@@ -134,7 +150,9 @@ function showLobby() {
   if ($('roomCode').textContent !== g.code && g.code) requestAnimationFrame(() => surge($('roomCode'), 'scan', '#8fb4ff', { ms: 1500 }));
   $('roomCode').textContent = g.code;
   $('lobbyStatus').textContent = g.code ? 'Send your friends the link or this code.' : 'Setting up your room…';
-  $('count').textContent = `${n} of ${MAX_PLAYERS} players`;
+  $('count').textContent = `${n} of ${MAX_PLAYERS} players${host ? '' : ` · first to ${g.target}`}`;
+  $('lobbyRounds').hidden = !host;
+  showTarget();
   const before = new Map([...$('roster').children].map((li) => [li.dataset.id, li]));
   $('roster').replaceChildren(...g.players.map((p) => {
     const li = before.get(String(p.id)) ?? text('li', ''); // the same row, so a light on it carries on
@@ -194,6 +212,7 @@ function onState(m) {
   const newRound = m.hi || m.rid !== g.rid || (m.phase !== g.phase && m.phase !== 'show');
   const gone = g.players.filter((p) => p.id !== m.you && !m.players.some((q) => q.id === p.id)).map((p) => p.name);
   if (gone.length) toast(`${gone.join(', ')} left the game.`);
+  if (g.target && m.target !== g.target) toast(`Now it's first to ${m.target}.`);
   Object.assign(g, { me: m.you, phase: m.phase, rid: m.rid, round: m.round, target: m.target, players: m.players, connected: true });
   g.endsAt = m.left ? Date.now() + m.left : 0;
   if (g.phase === 'lobby') {
@@ -208,7 +227,7 @@ function onState(m) {
     g.showing = g.revealed = g.ended = false;
     if (g.phase === 'pick' || m.hi) g.mine = g.hashes = null;
   }
-  if (g.showing) return; // someone dropped mid-animation; the next round picks it up
+  if (g.showing) return showTarget(); // someone dropped mid-animation; the next round picks it up
   const jump = newRound && g.phase === 'intro' && stage && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (document.body.dataset.screen !== 'game') screen('game', jump ? leap : wave);
   seatHands();
@@ -239,7 +258,7 @@ function next() {
   if (g.ended) prompt('Next round…');
 }
 addEventListener('click', (e) => {
-  if (!g?.ended || g.phase !== 'show' || e.target.closest('button, dialog')) return;
+  if (!g?.ended || g.phase !== 'show' || e.target.closest('button, dialog, .target')) return;
   next();
 });
 
@@ -400,6 +419,7 @@ function shutdown() {
 }
 function leave() {
   shutdown();
+  openRounds(false);
   resetScene();
   stage?.setPlayers([0, 1], 0);
   setInvite('');
@@ -510,6 +530,14 @@ $('start').onclick = $('rematch').onclick = () => {
   if (g.players.filter((p) => p.online).length < 2) return toast('Nobody else is connected right now.');
   g.room.start();
 };
+
+$('targetLabel').onclick = () => { showTarget(); openRounds($('rounds').hidden); };
+for (const b of document.querySelectorAll('[data-aim]')) b.onclick = () => {
+  openRounds(false);
+  if (Number(b.dataset.aim) !== g.target && !g.room?.aim(Number(b.dataset.aim))) toast('This match has just been decided.');
+};
+addEventListener('pointerdown', (e) => { if (!e.target.closest('.target')) openRounds(false); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') openRounds(false); });
 
 const canShare = !!navigator.share && matchMedia('(pointer: coarse)').matches;
 if (canShare) $('share').textContent = 'Send invite link';

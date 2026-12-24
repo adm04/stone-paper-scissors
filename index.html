@@ -17,7 +17,10 @@
 
   <header class="score" id="score">
     <div class="plate me"><b id="meScore">0</b><span class="name" id="meName">You</span></div>
-    <div class="target" id="targetLabel"></div>
+    <div class="target">
+      <button type="button" class="aim" id="targetLabel" aria-controls="rounds" aria-expanded="false"><span><b></b> <small></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button>
+      <div class="rounds" id="rounds" role="group" aria-label="First to" hidden><button type="button" data-aim="3">3</button><button type="button" data-aim="5">5</button><button type="button" data-aim="10">10</button><button type="button" data-aim="20">20</button></div>
+    </div>
     <div class="plate op"><b id="opScore">0</b><span class="name" id="opName">Friend</span></div>
   </header>
   <div class="tags" id="tags"></div>
@@ -90,6 +93,7 @@
       <div id="rosterBlock" hidden>
         <p class="count" id="count"></p>
         <ul class="roster" id="roster"></ul>
+        <div class="rounds" id="lobbyRounds" role="group" aria-label="First to"><span>First to</span><button type="button" data-aim="3">3</button><button type="button" data-aim="5">5</button><button type="button" data-aim="10">10</button><button type="button" data-aim="20">20</button></div>
         <button class="btn primary" id="start">Start the game</button>
         <p class="hint" id="lobbyHint"></p>
       </div>

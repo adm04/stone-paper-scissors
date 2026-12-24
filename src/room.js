@@ -1,6 +1,7 @@
 import { MOVES, compare, commitment, randomId } from './rules.js';
 
 export const MAX_PLAYERS = 10;
+export const TARGETS = [3, 5, 10, 20];
 const PICK_MS = 20000; // per round, only when three or more are playing
 const REVEAL_MS = 6000;
 const INTRO_MS = 4400; // time the clients need for the jump into the match and the opening handclasp, ...
@@ -140,6 +141,21 @@ export class Room {
       this.startClock();
       this.sync();
     }, this.times.pick);
+  }
+
+  /** Can the match become "first to n" now? Not if someone is there already, or has just won. */
+  canAim(n) {
+    if (!TARGETS.includes(n)) return false;
+    if (this.phase === 'lobby' || this.phase === 'over') return true;
+    const best = Math.max(...[...this.players.values()].map((p) => p.score));
+    return n > best && !(this.phase === 'show' && best >= this.target);
+  }
+  /** Change the length of the match, even halfway through. */
+  aim(n) {
+    if (n === this.target || !this.canAim(n)) return false;
+    this.target = n;
+    this.sync();
+    return true;
   }
 
   /** Move on if nobody is left to wait for. */

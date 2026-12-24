@@ -28,6 +28,7 @@
 | --- | --- |
 | ✊ **Two players** | A face-off, one point per win. First to 3, 5, 10 or 20. |
 | 👥 **Three to ten** | Hands in a circle, one point for every player you beat. Each round has a 20 second timer, and a tie for first plays on. |
+| 🔢 **Change the length any time** | Whoever made the room can switch between first to 3, 5, 10 and 20 in the lobby or halfway through a match. Everyone sees it at once. |
 | 🤖 **Practise** | Play against the computer. |
 | 💥 **Finishing moves** | Scissors slice the whole page. Paper wraps up the stone and bins it. Stone shatters the other hand, and the screen with it. |
 | ⚡ **Quick rounds** | Once the hands are shown, tap a move to lock it in for the next round, or tap the screen after the result to move on. In a room, the next round starts at once when everyone taps. |
