@@ -50,7 +50,7 @@ export class Warp {
     const add = (o, order) => { o.renderOrder = order; o.frustumCulled = false; this.scene.add(o); return o; };
 
     // Darkens whatever is behind the jump.
-    this.veil = add(new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshBasicMaterial({ ...flat, color: '#01020a' })), 0);
+    this.veil = add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ ...flat, color: '#01020a' })), 0);
     this.veil.position.z = -3000;
 
     const tube = new THREE.CylinderGeometry(900, 240, 3000, 48, 1, true);
@@ -95,6 +95,7 @@ export class Warp {
   update(dt, aspect) {
     const t = this.age += dt;
     if (this.camera.aspect !== aspect) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }
+    this.veil.scale.set(4800 * aspect, 4800, 1); // a little more than the camera sees at that distance
     const rush = smooth(0, 0.6, t), away = 1 - smooth(ARRIVE, JUMP, t), step = dt * (300 + 3400 * rush * (0.35 + 0.65 * away));
     // While leaving, frames pile up on each other, so the veil only takes a little off each time.
     this.veil.material.opacity = this.leaving ? 1 - Math.exp(-dt * 9) : away;

@@ -189,6 +189,7 @@ export function addBot(room) {
         const hash = await commitment(id, rid, move, mine.nonce);
         setTimeout(() => link.send({ t: 'commit', rid: m.rid, hash }), 600);
       } else if (m.t === 'lock') link.send({ t: 'reveal', ...mine });
+      else if (m.t === 'result') link.send({ t: 'next', rid: m.rid, idle: true }); // never keeps anyone waiting
     },
   });
   return link;

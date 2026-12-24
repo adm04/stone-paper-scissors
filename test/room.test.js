@@ -118,3 +118,39 @@ test('leaving frees the seat; the last player goes back to the lobby', () => {
   assert.equal(client(room, 'new').id, 1);
   room.close();
 });
+
+test('a round moves on early when all ask, or when one asks after it has been seen', async () => {
+  const room = new Room(99, { ...times, show: 5000, draw: 5000, showMin: 150, drawMin: 150 });
+  const [a, b] = ['a', 'b'].map((c) => client(room, c));
+  const play = async () => { await until(() => room.phase === 'pick'); a.pick('rock'); b.pick('scissors'); await until(() => room.phase === 'show'); return Date.now(); };
+  room.start();
+  await play();
+  a.seat.message({ t: 'next', rid: room.rid - 1 }); // about some other round
+  assert.equal(room.eager.size, 0);
+  a.seat.message({ t: 'next', rid: room.rid });
+  assert.equal(room.phase, 'show');
+  b.seat.message({ t: 'next', rid: room.rid });
+  assert.equal(room.phase, 'pick');
+  const from = await play();
+  b.seat.message({ t: 'next', rid: room.rid });
+  await until(() => room.phase === 'pick');
+  const took = Date.now() - from;
+  assert.ok(took >= 140 && took < 1500, `${took} ms`);
+  room.close();
+});
+
+test('the computer neither rushes the result nor holds it up', async () => {
+  const room = new Room(99, { ...times, show: 5000, draw: 5000, showMin: 30, drawMin: 30 });
+  const [a, b] = ['a', 'b'].map((c) => client(room, c));
+  room.start();
+  await until(() => room.phase === 'pick');
+  a.pick('rock');
+  b.pick('rock');
+  await until(() => room.phase === 'show');
+  b.seat.message({ t: 'next', rid: room.rid, idle: true });
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(room.phase, 'show');
+  a.seat.message({ t: 'next', rid: room.rid });
+  assert.equal(room.phase, 'pick');
+  room.close();
+});

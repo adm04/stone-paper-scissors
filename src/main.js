@@ -27,6 +27,9 @@ const freshGame = () => ({
   link: null, room: null, close: [], code: '',
   me: 0, phase: 'lobby', rid: 0, target: 0, players: [], endsAt: 0,
   mine: null, hashes: null, connected: true, showing: false,
+  revealed: false, // the throws are on screen, so a move can be chosen for the next round
+  ended: false, // ... and the animation is over, so a tap anywhere moves on
+  queued: null, // the move for the next round
 });
 
 // ---------- UI ----------
@@ -157,8 +160,8 @@ function refresh() {
   $('moves').hidden = over;
   $('rematch').hidden = !over || !host;
   for (const b of moveButtons) {
-    b.disabled = g.phase !== 'pick' || !!g.mine || !g.connected;
-    b.classList.toggle('picked', g.mine?.move === b.dataset.move);
+    b.disabled = !g.connected || !(g.revealed || (g.phase === 'pick' && !g.mine));
+    b.classList.toggle('picked', (g.queued ?? g.mine?.move) === b.dataset.move);
   }
   if (g.showing) return; // the round's animation owns the prompt
   const here = g.players.filter((p) => p.online), op = others()[0];
@@ -192,13 +195,14 @@ function onState(m) {
   g.endsAt = m.left ? Date.now() + m.left : 0;
   if (g.phase === 'lobby') {
     epoch++;
-    g.showing = false;
+    g.showing = g.revealed = g.ended = false;
+    g.queued = null;
     resetScene();
     return showLobby();
   }
   if (newRound) {
     epoch++;
-    g.showing = false;
+    g.showing = g.revealed = g.ended = false;
     if (g.phase === 'pick' || m.hi) g.mine = g.hashes = null;
   }
   if (g.showing) return; // someone dropped mid-animation; the next round picks it up
@@ -220,7 +224,21 @@ function onState(m) {
     }
   }
   refresh();
+  if (!newRound || g.phase === 'intro') return;
+  const { queued } = g;
+  g.queued = null;
+  if (queued && g.phase === 'pick') pick(queued);
 }
+
+/** Ask to skip the rest of this round. */
+function next() {
+  g.link.send({ t: 'next', rid: g.rid });
+  if (g.ended) prompt('Next round…');
+}
+addEventListener('click', (e) => {
+  if (!g?.ended || g.phase !== 'show' || e.target.closest('button, dialog')) return;
+  next();
+});
 
 async function intro(jump) {
   const at = epoch, game = g;
@@ -238,6 +256,12 @@ async function intro(jump) {
 }
 
 async function pick(move) {
+  if (g?.revealed && g.connected) {
+    g.queued = move;
+    sfx.pick();
+    refresh();
+    return next();
+  }
   if (g?.phase !== 'pick' || g.mine || !g.connected) return;
   const game = g, at = epoch, mine = { move, nonce: randomId() };
   g.mine = mine;
@@ -285,6 +309,8 @@ async function onResult(m) {
   if (stage) await stage.throwHands(moves, beat, alive);
   else for (let i = 0; i < 4 && alive(); i++) { beat(i); await wait(450); }
   if (!alive()) return;
+  g.revealed = true;
+  refresh();
 
   const gain = m.gains[g.me], nobody = ids.every((id) => !m.gains[id]);
   const duel = !isGroup();
@@ -315,6 +341,8 @@ async function onResult(m) {
   if (nobody) sfx.draw();
   else if (gain) { sfx.win(); celebrate(); }
   else if (gain === 0) { sfx.lose(); mourn(); }
+  g.ended = true;
+  prompt(g.queued ? 'Next round…' : `${$('prompt').textContent} · tap to continue`);
 }
 
 const handlers = {
@@ -323,7 +351,7 @@ const handlers = {
   open() { g.link.send({ t: 'hello', name: myName() }); },
   lost() {
     g.connected = false;
-    g.showing = false;
+    g.showing = g.revealed = g.ended = false;
     epoch++; // the host tells us where the game is once we are back
     if (document.body.dataset.screen === 'lobby') $('lobbyHint').textContent = 'Connection lost. Getting you back in…';
     else { resetScene(); refresh(); }

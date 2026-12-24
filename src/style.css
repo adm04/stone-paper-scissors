@@ -310,3 +310,11 @@ body:not([data-soon]) .timer, [data-soon] .prizes { display: none; }
 .timer { gap: 6px; } .timer span { margin-right: auto; white-space: nowrap; }
 .timer b { width: 42px; height: 44px; padding-top: 5px; border-radius: 13px; text-align: center; font-size: 18px; line-height: 20px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--hot); background: #ffffff12; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hot) 35%, #0000), 0 0 14px color-mix(in srgb, var(--mid) 30%, #0000); }
 .timer b::after { content: attr(data-unit); display: block; font-size: 11px; line-height: 13px; font-weight: 600; color: var(--soft); }
+
+/* the pencil says: this can be typed in */
+label.row { cursor: text; }
+.pen { flex: none; width: 34px; height: 34px; padding: 8px; margin-right: -6px; border-radius: 12px; background: #ffffff14; fill: none; stroke: var(--soft); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; transition: stroke .2s, background .2s; }
+label.row:hover .pen, label.row:focus-within .pen { stroke: #fff; background: #ffffff2b; }
+label.row:focus-within .pen { stroke: var(--b); }
+.covered .dock { pointer-events: none; }
+@media (max-width: 350px) { .pen { width: 26px; height: 30px; padding: 5px; margin-left: -6px; } }

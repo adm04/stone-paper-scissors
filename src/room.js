@@ -6,6 +6,7 @@ const REVEAL_MS = 6000;
 const INTRO_MS = 4400; // time the clients need for the jump into the match and the opening handclasp, ...
 const SHOW_MS = 9600; // ... a throw with its finishing move, ...
 const DRAW_MS = 4600; // ... and a draw
+const SHOW_MIN_MS = 6500, DRAW_MIN_MS = 3200; // the same without time to enjoy the result, for players in a hurry
 
 const cleanName = (n) => (typeof n === 'string' && n.trim().slice(0, 14)) || 'Player';
 
@@ -18,7 +19,7 @@ const cleanName = (n) => (typeof n === 'string' && n.trim().slice(0, 14)) || 'Pl
 export class Room {
   constructor(target, times = {}) {
     this.target = target;
-    this.times = { pick: PICK_MS, reveal: REVEAL_MS, show: SHOW_MS, draw: DRAW_MS, intro: INTRO_MS, ...times };
+    this.times = { showMin: SHOW_MIN_MS, drawMin: DRAW_MIN_MS, pick: PICK_MS, reveal: REVEAL_MS, show: SHOW_MS, draw: DRAW_MS, intro: INTRO_MS, ...times };
     this.players = new Map(); // private client id -> player
     this.phase = 'lobby';
     this.rid = 0; // names each exchange of hashes, never reused
@@ -85,6 +86,10 @@ export class Room {
         this.sync();
         return this.advance();
       case 'reveal': return this.reveal(p, m);
+      case 'next':
+        if (this.phase !== 'show' || m.rid !== this.rid) return;
+        this.eager.add(p.id);
+        return m.idle ? undefined : this.hurry(); // the computer agrees, but is in no hurry itself
       case 'react': return typeof m.e === 'string' && m.e.length < 9 && this.cast({ t: 'react', id: p.id, e: m.e });
       case 'bye':
         this.players.delete(p.cid);
@@ -179,14 +184,27 @@ export class Room {
       p.score += gains[p.id];
     }
     this.cast({ t: 'result', rid: this.rid, throws, gains, players: this.list() });
-    this.timer = setTimeout(() => {
-      // A tie at the top plays on until someone is alone in the lead.
-      const [first, second] = [...this.players.values()].map((p) => p.score).sort((a, b) => b - a);
-      if (first >= this.target && first !== second) {
-        this.phase = 'over';
-        this.sync();
-      } else this.openRound();
-    }, inRound.some((p) => gains[p.id]) ? this.times.show : this.times.draw);
+    const won = inRound.some((p) => gains[p.id]);
+    this.eager = new Set(); // who has asked to move on
+    this.seen = Date.now() + (won ? this.times.showMin : this.times.drawMin);
+    this.timer = setTimeout(() => this.goOn(), won ? this.times.show : this.times.draw);
+  }
+
+  /** One player asking is enough once everyone has seen how the round ended; before that, all must ask. */
+  hurry() {
+    clearTimeout(this.timer);
+    if (this.online.every((p) => this.eager.has(p.id))) this.goOn();
+    else this.timer = setTimeout(() => this.goOn(), Math.max(this.seen - Date.now(), 0));
+  }
+
+  goOn() {
+    clearTimeout(this.timer);
+    // A tie at the top plays on until someone is alone in the lead.
+    const [first, second] = [...this.players.values()].map((p) => p.score).sort((a, b) => b - a);
+    if (first >= this.target && first !== second) {
+      this.phase = 'over';
+      this.sync();
+    } else this.openRound();
   }
 
   close() {
